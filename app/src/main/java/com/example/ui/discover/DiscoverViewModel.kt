@@ -11,8 +11,8 @@ import androidx.paging.map
 import com.example.data.*
 import com.example.ui.CachedSaga
 import com.example.util.NetworkMonitor
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -28,6 +28,9 @@ class DiscoverViewModel(
 
     private val _discoverLoading = MutableStateFlow(false)
     val discoverLoading: StateFlow<Boolean> = _discoverLoading.asStateFlow()
+
+    private val _animeLoading = MutableStateFlow(false)
+    val animeLoading: StateFlow<Boolean> = _animeLoading.asStateFlow()
 
     private val _discoverError = MutableStateFlow<String?>(null)
     val discoverError: StateFlow<String?> = _discoverError.asStateFlow()
@@ -122,24 +125,47 @@ class DiscoverViewModel(
         _selectedFilter.value = filter
     }
 
+    private var discoverJob: Job? = null
+    private var animeJob: Job? = null
+    private var loadGeneration = 0
+
+    /**
+     * Films et séries (TMDB) pilotent le squelette plein écran ; les animes (Jikan, souvent
+     * lent ou injoignable) se chargent à part via [animeLoading] pour ne pas bloquer l'écran.
+     */
     fun loadDiscoverContent() {
-        viewModelScope.launch {
-            _discoverLoading.value = true
-            _discoverError.value = null
+        discoverJob?.cancel()
+        animeJob?.cancel()
+        val generation = ++loadGeneration
+        _discoverError.value = null
+        _discoverLoading.value = true
+        _animeLoading.value = true
+
+        animeJob = viewModelScope.launch {
+            try {
+                _topAnime.value = repository.getUnwatchedTrendingOrPopular(TitleType.ANIME, 20)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag, "Error loading top anime: ${e.localizedMessage}")
+            } finally {
+                if (generation == loadGeneration) _animeLoading.value = false
+            }
+        }
+
+        discoverJob = viewModelScope.launch {
             try {
                 coroutineScope {
-                    val filmsDeferred = async(Dispatchers.IO) { repository.getUnwatchedTrendingOrPopular(TitleType.FILM, 20) }
-                    val seriesDeferred = async(Dispatchers.IO) { repository.getUnwatchedTrendingOrPopular(TitleType.SERIE, 20) }
-                    val animeDeferred = async(Dispatchers.IO) { repository.getUnwatchedTrendingOrPopular(TitleType.ANIME, 20) }
-                    _trendingFilms.value = filmsDeferred.await()
-                    _trendingSeries.value = seriesDeferred.await()
-                    _topAnime.value = animeDeferred.await()
+                    launch { _trendingFilms.value = repository.getUnwatchedTrendingOrPopular(TitleType.FILM, 20) }
+                    launch { _trendingSeries.value = repository.getUnwatchedTrendingOrPopular(TitleType.SERIE, 20) }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(tag, "Error loading discover content: ${e.localizedMessage}")
                 _discoverError.value = "Impossible de récupérer tout le contenu. Veuillez vérifier votre clé TMDB."
             } finally {
-                _discoverLoading.value = false
+                if (generation == loadGeneration) _discoverLoading.value = false
             }
         }
     }

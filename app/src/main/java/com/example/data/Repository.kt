@@ -231,11 +231,14 @@ class Repository(
         const val CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000L // 14 jours
         const val FAILED_RETRY_COOLDOWN_MS = 5 * 60 * 1000L // 5 minutes
         private const val JIKAN_MIN_REQUEST_INTERVAL_MS = 350L
+        private const val JIKAN_FAILURE_COOLDOWN_MS = 60_000L
+        private const val DISCOVER_PAGES_PER_BATCH = 3
     }
 
     private val failedFetchCache = ConcurrentHashMap<String, Long>()
     private val jikanMutex = Mutex()
     private var lastJikanRequestTimestamp = 0L
+    @Volatile private var jikanTopAnimeSkipUntil = 0L
 
     private suspend fun <T> withJikanRateLimit(
         minIntervalMs: Long = JIKAN_MIN_REQUEST_INTERVAL_MS,
@@ -690,24 +693,12 @@ class Repository(
         targetCount: Int = 20,
         maxPagesToSearch: Int = 5
     ): List<CineTitle> = withContext(Dispatchers.IO) {
-        val watchedIds = getWatchedTitleIds()
-        val accumulated = mutableListOf<CineTitle>()
-        val seenIds = mutableSetOf<String>()
-        var currentPage = 1
-
-        while (accumulated.size < targetCount && currentPage <= maxPagesToSearch) {
-            val pageItems = getTrendingOrPopularPaged(type, page = currentPage)
-            if (pageItems.isEmpty()) break
-
-            for (item in pageItems) {
-                if (item.id !in watchedIds && seenIds.add(item.id)) {
-                    accumulated.add(item)
-                    if (accumulated.size >= targetCount) break
-                }
-            }
-            currentPage++
-        }
-        accumulated
+        collectUnwatchedPages(
+            watchedIds = getWatchedTitleIds(),
+            targetCount = targetCount,
+            maxPages = maxPagesToSearch,
+            pagesPerBatch = DISCOVER_PAGES_PER_BATCH
+        ) { page -> getTrendingOrPopularPaged(type, page = page) }
     }
 
     suspend fun getTrendingOrPopularPaged(type: TitleType, page: Int = 1): List<CineTitle> = withContext(Dispatchers.IO) {
@@ -742,13 +733,21 @@ class Repository(
                 }
             }
             TitleType.ANIME -> {
-                try {
-                    val jikanAnime = withJikanRateLimit { jikanApi.getTopAnime(page = page) }.data?.map { it.toCineTitle() } ?: emptyList()
-                    if (jikanAnime.isNotEmpty()) {
-                        return@withContext jikanAnime
+                // Jikan est souvent injoignable (504/429, reset TLS) : après un échec on le
+                // court-circuite un moment pour ne pas repayer l'échec à chaque page.
+                if (System.currentTimeMillis() >= jikanTopAnimeSkipUntil) {
+                    try {
+                        val jikanAnime = withJikanRateLimit {
+                            if (System.currentTimeMillis() < jikanTopAnimeSkipUntil) null
+                            else jikanApi.getTopAnime(page = page)
+                        }?.data?.map { it.toCineTitle() } ?: emptyList()
+                        if (jikanAnime.isNotEmpty()) {
+                            return@withContext jikanAnime
+                        }
+                    } catch (e: Exception) {
+                        jikanTopAnimeSkipUntil = System.currentTimeMillis() + JIKAN_FAILURE_COOLDOWN_MS
+                        Log.e(tag, "Error fetching top anime from Jikan: ${e.localizedMessage}")
                     }
-                } catch (e: Exception) {
-                    Log.e(tag, "Error fetching top anime from Jikan: ${e.localizedMessage}")
                 }
                 try {
                     val tmdbAnime = tmdbApi.discoverTv(

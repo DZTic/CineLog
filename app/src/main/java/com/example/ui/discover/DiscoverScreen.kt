@@ -39,6 +39,7 @@ import androidx.paging.compose.itemKey
 import com.example.data.CineTitle
 import com.example.data.TitleType
 import com.example.ui.components.EmptyState
+import com.example.ui.components.SkeletonCarouselSection
 import com.example.ui.components.SkeletonDiscoverContent
 import com.example.ui.components.SkeletonDiscoverGrid
 import com.example.ui.components.TitleCard
@@ -59,6 +60,7 @@ fun DiscoverScreen(
     val trendingSeries by viewModel.trendingSeries.collectAsStateWithLifecycle()
     val topAnime by viewModel.topAnime.collectAsStateWithLifecycle()
     val discoverLoading by viewModel.discoverLoading.collectAsStateWithLifecycle()
+    val animeLoading by viewModel.animeLoading.collectAsStateWithLifecycle()
     val discoverError by viewModel.discoverError.collectAsStateWithLifecycle()
     val watchlist by viewModel.allWatchlist.collectAsStateWithLifecycle()
     val watchlistTitleIds = remember(watchlist) { watchlist.map { it.titleId }.toSet() }
@@ -290,7 +292,7 @@ fun DiscoverScreen(
                         }
                     } else {
                        if (selectedFilter == null) {
-                            if (filteredFilms.isEmpty() && filteredSeries.isEmpty() && filteredAnime.isEmpty()) {
+                            if (!animeLoading && filteredFilms.isEmpty() && filteredSeries.isEmpty() && filteredAnime.isEmpty()) {
                                 Box(
                                     modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.Center
@@ -330,7 +332,9 @@ fun DiscoverScreen(
                                         Spacer(modifier = Modifier.height(16.dp))
                                     }
 
-                                    if (filteredAnime.isNotEmpty()) {
+                                    if (animeLoading && filteredAnime.isEmpty()) {
+                                        SkeletonCarouselSection()
+                                    } else if (filteredAnime.isNotEmpty()) {
                                         CarouselSection(
                                             title = "Animes les mieux notés",
                                             items = filteredAnime,
