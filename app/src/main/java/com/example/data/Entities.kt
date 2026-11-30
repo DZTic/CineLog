@@ -160,5 +160,7 @@ data class ImportSummary(
     val customListsCount: Int,
     val seasonProgressCount: Int,
     // Rows rejected at import (e.g. unknown titleType, missing titleId) — #148.
-    val skippedCount: Int = 0
+    val skippedCount: Int = 0,
+    // Entries already present locally, hence not imported a second time (#142).
+    val duplicateCount: Int = 0
 )

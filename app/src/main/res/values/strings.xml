@@ -57,6 +57,7 @@
     <string name="backup_export_csv_success">Export CSV enregistré avec succès !</string>
     <string name="backup_export_error">Erreur lors de l\'export : %1$s</string>
     <string name="backup_import_success">Restauration réussie : %1$d logs, %2$d à voir, %3$d listes</string>
+    <string name="backup_import_duplicates">%1$d élément(s) déjà présent(s), non réimporté(s).</string>
     <string name="backup_import_skipped">%1$d ligne(s) invalide(s) ignorée(s).</string>
     <string name="backup_import_error">Erreur d\'import : %1$s</string>
     <string name="backup_import_too_large">Fichier trop volumineux pour être une sauvegarde CinéLog.</string>

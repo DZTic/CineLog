@@ -1,9 +1,11 @@
 package com.example.di
 
+import androidx.room.withTransaction
 import com.example.data.*
 import com.example.data.repository.BackupRepository
 import com.example.data.repository.CustomListRepository
 import com.example.data.repository.LogRepository
+import com.example.data.repository.TransactionRunner
 import com.example.data.repository.WatchlistRepository
 import com.example.ui.CineViewModel
 import com.example.ui.SharedViewModel
@@ -33,6 +35,11 @@ val databaseModule = module {
     single { get<AppDatabase>().collectionCacheDao() }
     single { get<AppDatabase>().sagaSizeDao() }
     single { get<AppDatabase>().titleMetaCacheDao() }
+    single<TransactionRunner> {
+        val db = get<AppDatabase>()
+        val runner: TransactionRunner = { block -> db.withTransaction { block() } }
+        runner
+    }
     single { PreferenceManager(androidContext()) }
     single<NetworkMonitor> { ConnectivityNetworkMonitor(androidContext()) }
 }
@@ -53,7 +60,8 @@ val repositoryModule = module {
             watchlistDao = get(),
             customListDao = get(),
             seasonProgressDao = get(),
-            moshi = get()
+            moshi = get(),
+            transactionRunner = get()
         )
     }
     single {
@@ -67,7 +75,8 @@ val repositoryModule = module {
             titleMetaCacheDao = get(),
             preferenceManager = get(),
             context = androidContext(),
-            moshi = get()
+            moshi = get(),
+            backupTransactionRunner = get()
         )
     }
 }

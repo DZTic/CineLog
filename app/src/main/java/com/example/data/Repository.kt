@@ -218,13 +218,15 @@ class Repository(
     private val titleMetaCacheDao: TitleMetaCacheDao? = null,
     private val preferenceManager: PreferenceManager,
     private val context: Context? = null,
-    private val moshi: com.squareup.moshi.Moshi = com.squareup.moshi.Moshi.Builder().build()
+    private val moshi: com.squareup.moshi.Moshi = com.squareup.moshi.Moshi.Builder().build(),
+    private val backupTransactionRunner: com.example.data.repository.TransactionRunner = { block -> block() }
 ) {
     val logRepository = com.example.data.repository.LogRepository(logDao)
     val watchlistRepository = com.example.data.repository.WatchlistRepository(watchlistDao)
     val customListRepository = com.example.data.repository.CustomListRepository(customListDao)
     val backupRepository = com.example.data.repository.BackupRepository(
-        logDao, watchlistDao, customListDao, seasonProgressDao, moshi = moshi
+        logDao, watchlistDao, customListDao, seasonProgressDao, moshi = moshi,
+        transactionRunner = backupTransactionRunner
     )
 
     companion object {
