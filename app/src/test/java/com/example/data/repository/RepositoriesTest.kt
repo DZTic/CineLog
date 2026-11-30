@@ -2,9 +2,12 @@ package com.example.data.repository
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AppDatabase
+import com.example.data.CustomListDao
 import com.example.data.DbCustomList
+import com.example.data.DbCustomListTitle
 import com.example.data.DbLogEntry
 import com.example.data.DbWatchlist
 import kotlinx.coroutines.flow.first
@@ -206,5 +209,112 @@ class RepositoriesTest {
         val summary = backupRepository.importBackup(json)
         assertEquals(1, summary.logsCount)
         assertEquals(1, logRepository.getLogsStream().first().size)
+    }
+
+    // --- #142: import must merge, never overwrite local rows, and be atomic ---
+
+    private fun log(id: Int, titleId: String, name: String, date: Long) = DbLogEntry(
+        id = id, titleId = titleId, titleType = "FILM", titleName = name, titlePosterUrl = null,
+        dateVue = date, note = 4f, critique = "", revisionnage = false, spoiler = false
+    )
+
+    private fun transactionalBackup(customListDao: CustomListDao = database.customListDao()) = BackupRepository(
+        database.logDao(),
+        database.watchlistDao(),
+        customListDao,
+        database.seasonProgressDao(),
+        transactionRunner = { block -> database.withTransaction { block() } }
+    )
+
+    /** Backup exported by "device A": logs 1..2, list 1 holding one title. */
+    private val deviceABackup = """
+        {
+          "version": 1, "exportedAt": 1700000000000,
+          "logs": [
+            {"id": 1, "titleId": "movie_a1", "titleType": "FILM", "titleName": "A1", "dateVue": 1000, "note": 4.0, "critique": "", "revisionnage": false, "spoiler": false},
+            {"id": 2, "titleId": "movie_a2", "titleType": "FILM", "titleName": "A2", "dateVue": 2000, "note": 4.0, "critique": "", "revisionnage": false, "spoiler": false}
+          ],
+          "watchlist": [
+            {"titleId": "movie_w", "titleType": "FILM", "titleName": "From backup", "dateAdded": 5000}
+          ],
+          "customLists": [
+            {"id": 1, "name": "Liste de A", "description": "", "dateCreated": 1111}
+          ],
+          "customListTitles": [
+            {"id": 1, "listId": 1, "titleId": "movie_la", "titleType": "FILM", "titleName": "LA", "orderIndex": 0}
+          ]
+        }
+    """.trimIndent()
+
+    @Test
+    fun importKeepsLocalRowsThatShareBackupIds() = runBlocking {
+        val logDao = database.logDao()
+        val listDao = database.customListDao()
+        logDao.insertLogs(listOf(log(1, "movie_b1", "B1", 10), log(2, "movie_b2", "B2", 20)))
+        val localListId = listDao.insertCustomList(DbCustomList(id = 1, name = "Liste de B", description = "", dateCreated = 2222)).toInt()
+        listDao.insertCustomListTitle(DbCustomListTitle(listId = localListId, titleId = "movie_lb", titleType = "FILM", titleName = "LB", titlePosterUrl = null, orderIndex = 0))
+        database.watchlistDao().insertWatchlist(DbWatchlist(titleId = "movie_w", titleType = "FILM", titleName = "Local", titlePosterUrl = null, dateAdded = 9000))
+
+        val summary = transactionalBackup().importBackup(deviceABackup)
+
+        assertEquals(setOf("A1", "A2", "B1", "B2"), logDao.getAllLogsList().map { it.titleName }.toSet())
+        assertEquals(2, summary.logsCount)
+        assertEquals(1, summary.customListsCount)
+        // The local list keeps only its own title; the backup's title lands in the new list.
+        assertEquals(listOf("movie_lb"), listDao.getCustomListTitles(localListId).first().map { it.titleId })
+        val imported = listDao.getAllCustomListsList().single { it.name == "Liste de A" }
+        assertTrue(imported.id != localListId)
+        assertEquals(listOf("movie_la"), listDao.getCustomListTitles(imported.id).first().map { it.titleId })
+        // Local watchlist entry wins over the backup's copy.
+        assertEquals("Local", database.watchlistDao().getAllWatchlistList().single().titleName)
+        assertEquals(1, summary.duplicateCount)
+    }
+
+    @Test
+    fun importingTheSameBackupTwiceAddsNothing() = runBlocking {
+        val repo = transactionalBackup()
+        repo.importBackup(deviceABackup)
+
+        val second = repo.importBackup(deviceABackup)
+
+        assertEquals(0, second.logsCount)
+        assertEquals(0, second.watchlistCount)
+        assertEquals(0, second.customListsCount)
+        assertEquals(2 + 1 + 1 + 1, second.duplicateCount)
+        assertEquals(2, database.logDao().getAllLogsList().size)
+        assertEquals(1, database.customListDao().getAllCustomListsList().size)
+        assertEquals(1, database.customListDao().getAllCustomListTitlesList().size)
+    }
+
+    @Test
+    fun csvImportIgnoresTheIdColumn() = runBlocking {
+        database.logDao().insertLog(log(1, "movie_local", "Local", 10))
+        val csv = """
+            === LOGS DE VISIONNAGE ===
+            ID,ID_Titre,Type,Titre,Date_Vue,Note,Critique,Revisionnage,Spoiler,Collection
+            1,"movie_csv","FILM","Csv","1700000000000",4.0,"",false,false,""
+        """.trimIndent()
+
+        val summary = transactionalBackup().importBackup(csv)
+
+        assertEquals(1, summary.logsCount)
+        assertEquals(setOf("Local", "Csv"), database.logDao().getAllLogsList().map { it.titleName }.toSet())
+    }
+
+    @Test
+    fun failedImportLeavesTheDatabaseUntouched() = runBlocking {
+        database.logDao().insertLog(log(1, "movie_local", "Local", 10))
+        val failingListDao = object : CustomListDao by database.customListDao() {
+            override suspend fun insertCustomListTitles(titles: List<DbCustomListTitle>) {
+                throw IllegalStateException("disk full")
+            }
+        }
+
+        val error = runCatching { transactionalBackup(failingListDao).importBackup(deviceABackup) }.exceptionOrNull()
+
+        assertTrue(error is IllegalStateException)
+        assertEquals(listOf("Local"), database.logDao().getAllLogsList().map { it.titleName })
+        assertTrue(database.watchlistDao().getAllWatchlistList().isEmpty())
+        assertTrue(database.customListDao().getAllCustomListsList().isEmpty())
     }
 }

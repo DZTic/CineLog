@@ -8,12 +8,18 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Runs [block] inside a single database transaction. */
+typealias TransactionRunner = suspend (block: suspend () -> Unit) -> Unit
+
 class BackupRepository(
     private val logDao: LogDao,
     private val watchlistDao: WatchlistDao,
     private val customListDao: CustomListDao,
     private val seasonProgressDao: SeasonProgressDao,
-    private val moshi: Moshi = Moshi.Builder().build()
+    private val moshi: Moshi = Moshi.Builder().build(),
+    // Runs the whole import atomically (Room `withTransaction` in the app): a failure
+    // halfway leaves the database untouched instead of half imported (#142).
+    private val transactionRunner: TransactionRunner = { block -> block() }
 ) {
 
     companion object {
@@ -105,19 +111,22 @@ class BackupRepository(
                 (backup.watchlist.size - watchlist.size) +
                 (backup.customListTitles.size - listTitles.size)
 
-            if (logs.isNotEmpty()) logDao.insertLogs(logs)
-            if (watchlist.isNotEmpty()) watchlistDao.insertWatchlists(watchlist)
-            if (backup.customLists.isNotEmpty()) customListDao.insertCustomLists(backup.customLists)
-            if (listTitles.isNotEmpty()) customListDao.insertCustomListTitles(listTitles)
-            if (backup.seasonProgress.isNotEmpty()) seasonProgressDao.upsertAll(backup.seasonProgress)
-
-            ImportSummary(
-                logsCount = logs.size,
-                watchlistCount = watchlist.size,
-                customListsCount = backup.customLists.size,
-                seasonProgressCount = backup.seasonProgress.size,
-                skippedCount = skipped
-            )
+            lateinit var summary: ImportSummary
+            transactionRunner {
+                val logResult = mergeLogs(logs)
+                val watchlistResult = mergeWatchlist(watchlist)
+                val listResult = mergeCustomLists(backup.customLists, listTitles)
+                if (backup.seasonProgress.isNotEmpty()) seasonProgressDao.upsertAll(backup.seasonProgress)
+                summary = ImportSummary(
+                    logsCount = logResult.inserted,
+                    watchlistCount = watchlistResult.inserted,
+                    customListsCount = listResult.inserted,
+                    seasonProgressCount = backup.seasonProgress.size,
+                    skippedCount = skipped + listResult.orphans,
+                    duplicateCount = logResult.duplicates + watchlistResult.duplicates + listResult.duplicates
+                )
+            }
+            summary
         } else {
             val parsed = parseCsvImport(trimmed)
             if (parsed.logs.isEmpty() && parsed.watchlist.isEmpty()) {
@@ -129,17 +138,104 @@ class BackupRepository(
                 }
                 throw IllegalArgumentException("Fichier CSV non reconnu ou vide")
             }
-            if (parsed.logs.isNotEmpty()) logDao.insertLogs(parsed.logs)
-            if (parsed.watchlist.isNotEmpty()) watchlistDao.insertWatchlists(parsed.watchlist)
-
-            ImportSummary(
-                logsCount = parsed.logs.size,
-                watchlistCount = parsed.watchlist.size,
-                customListsCount = 0,
-                seasonProgressCount = 0,
-                skippedCount = parsed.skipped
-            )
+            lateinit var summary: ImportSummary
+            transactionRunner {
+                val logResult = mergeLogs(parsed.logs)
+                val watchlistResult = mergeWatchlist(parsed.watchlist)
+                summary = ImportSummary(
+                    logsCount = logResult.inserted,
+                    watchlistCount = watchlistResult.inserted,
+                    customListsCount = 0,
+                    seasonProgressCount = 0,
+                    skippedCount = parsed.skipped,
+                    duplicateCount = logResult.duplicates + watchlistResult.duplicates
+                )
+            }
+            summary
         }
+    }
+
+    private class MergeResult(val inserted: Int, val duplicates: Int, val orphans: Int = 0)
+
+    /**
+     * Log ids are auto-generated and differ from one device to another (#142): the backup's
+     * ids are dropped so Room assigns new keys instead of REPLACE-ing unrelated local logs.
+     * A log already present locally (same title, same watch date) is not inserted again,
+     * which keeps re-importing the same file idempotent.
+     */
+    private suspend fun mergeLogs(incoming: List<DbLogEntry>): MergeResult {
+        if (incoming.isEmpty()) return MergeResult(0, 0)
+        val seen = logDao.getAllLogsList().mapTo(HashSet()) { it.titleId to it.dateVue }
+        val toInsert = incoming.filter { seen.add(it.titleId to it.dateVue) }.map { it.copy(id = 0) }
+        if (toInsert.isNotEmpty()) logDao.insertLogs(toInsert)
+        return MergeResult(toInsert.size, incoming.size - toInsert.size)
+    }
+
+    /** The local watchlist entry wins: an import only adds missing titles. */
+    private suspend fun mergeWatchlist(incoming: List<DbWatchlist>): MergeResult {
+        if (incoming.isEmpty()) return MergeResult(0, 0)
+        val existing = watchlistDao.getAllWatchlistList().mapTo(HashSet()) { it.titleId }
+        val toInsert = incoming.distinctBy { it.titleId }.filter { it.titleId !in existing }
+        if (toInsert.isNotEmpty()) watchlistDao.insertWatchlists(toInsert)
+        return MergeResult(toInsert.size, incoming.size - toInsert.size)
+    }
+
+    /**
+     * Lists get new local ids; a list already present (same name and creation date, i.e. the
+     * same list exported earlier) is reused. Titles are re-attached through the id mapping
+     * and appended after the titles the target list already holds. Titles pointing to a list
+     * missing from the backup are skipped instead of landing in an unrelated local list.
+     */
+    private suspend fun mergeCustomLists(
+        lists: List<DbCustomList>,
+        titles: List<DbCustomListTitle>
+    ): MergeResult {
+        if (lists.isEmpty() && titles.isEmpty()) return MergeResult(0, 0)
+        val localTitles = customListDao.getAllCustomListTitlesList()
+        val byKey = customListDao.getAllCustomListsList()
+            .associateTo(HashMap()) { (it.name to it.dateCreated) to it.id }
+
+        val idMap = HashMap<Int, Int>()
+        var inserted = 0
+        var duplicates = 0
+        for (list in lists) {
+            val key = list.name to list.dateCreated
+            val localId = byKey[key]
+            if (localId != null) {
+                idMap[list.id] = localId
+                duplicates++
+            } else {
+                val newId = customListDao.insertCustomList(list.copy(id = 0)).toInt()
+                byKey[key] = newId
+                idMap[list.id] = newId
+                inserted++
+            }
+        }
+
+        val presentInList = HashMap<Int, HashSet<String>>()
+        val nextOrder = HashMap<Int, Int>()
+        for (t in localTitles) {
+            presentInList.getOrPut(t.listId) { HashSet() }.add(t.titleId)
+            nextOrder[t.listId] = maxOf(nextOrder[t.listId] ?: 0, t.orderIndex + 1)
+        }
+        val toInsert = mutableListOf<DbCustomListTitle>()
+        var orphans = 0
+        for (title in titles.sortedBy { it.orderIndex }) {
+            val listId = idMap[title.listId]
+            if (listId == null) {
+                orphans++
+                continue
+            }
+            if (!presentInList.getOrPut(listId) { HashSet() }.add(title.titleId)) {
+                duplicates++
+                continue
+            }
+            val order = nextOrder[listId] ?: 0
+            nextOrder[listId] = order + 1
+            toInsert += title.copy(id = 0, listId = listId, orderIndex = order)
+        }
+        if (toInsert.isNotEmpty()) customListDao.insertCustomListTitles(toInsert)
+        return MergeResult(inserted, duplicates, orphans)
     }
 
     /** Canonical TitleType name for [raw], or `null` when the row must be rejected. */
@@ -205,7 +301,6 @@ class BackupRepository(
 
             if (currentSection == "LOGS" || (currentSection == "" && cols.size >= 8)) {
                 try {
-                    val id = cols.getOrNull(0)?.toIntOrNull() ?: 0
                     val titleId = cols.getOrNull(1)?.trim()
                     val type = normalizeType(cols.getOrNull(2))
                     if (titleId.isNullOrEmpty() || type == null) {
@@ -222,8 +317,8 @@ class BackupRepository(
                     val collectionName = cols.getOrNull(9).takeIf { !it.isNullOrBlank() }
 
                     logs.add(
+                        // The CSV ID column is ignored: log ids are local to a device (#142).
                         DbLogEntry(
-                            id = id,
                             titleId = titleId,
                             titleType = type,
                             titleName = name,

@@ -98,7 +98,11 @@ fun SettingsScreen(
             is BackupResult.Imported -> {
                 val s = result.summary
                 val base = context.getString(R.string.backup_import_success, s.logsCount, s.watchlistCount, s.customListsCount)
-                val text = if (s.skippedCount > 0) base + " " + context.getString(R.string.backup_import_skipped, s.skippedCount) else base
+                val text = buildString {
+                    append(base)
+                    if (s.duplicateCount > 0) append(' ').append(context.getString(R.string.backup_import_duplicates, s.duplicateCount))
+                    if (s.skippedCount > 0) append(' ').append(context.getString(R.string.backup_import_skipped, s.skippedCount))
+                }
                 text to Toast.LENGTH_LONG
             }
             is BackupResult.ImportFailed -> context.getString(R.string.backup_import_error, result.message.orEmpty()) to Toast.LENGTH_LONG
