@@ -1,5 +1,6 @@
 package com.example.ui.detail
 
+import com.example.R
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -109,6 +110,7 @@ fun DetailScreen(
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
         } else if (error != null) {
+            val errorRes = error ?: R.string.error_generic
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -118,7 +120,7 @@ fun DetailScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = error ?: "Une erreur est survenue lors du chargement.",
+                        text = stringResource(errorRes),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -128,7 +130,7 @@ fun DetailScreen(
                         onClick = { viewModel.loadTitleDetail(titleId) },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
-                        Text("Réessayer", color = MaterialTheme.colorScheme.onPrimary)
+                        Text(stringResource(R.string.action_retry), color = MaterialTheme.colorScheme.onPrimary)
                     }
                 }
             }
