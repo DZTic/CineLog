@@ -70,6 +70,39 @@ class DiscoverPagingSourceTest {
         assertNull(result.nextKey)
     }
 
+    // --- #153: duplicates across loads ---
+
+    @Test
+    fun overlappingPagesAcrossLoads_neverEmitTheSameIdTwice() = runTest {
+        // One load reads at least 15 titles, so 15-title pages make each load cover one page.
+        // TMDB popularity shifts between calls: t14 and t15 come back at the top of page 2.
+        val pages = mapOf(
+            1 to (1..15).map { title("t$it") },
+            2 to (14..28).map { title("t$it") },
+            3 to emptyList()
+        )
+        val source = source { p -> pages.getValue(p) }
+
+        val first = source.append(null) as PagingSource.LoadResult.Page
+        assertEquals(15, first.data.size)
+        assertNull("append-only paging", first.prevKey)
+        val second = source.append(first.nextKey) as PagingSource.LoadResult.Page
+        assertNull("append-only paging", second.prevKey)
+        assertNull("an empty page ends the list", second.nextKey)
+
+        val emitted = (first.data + second.data).map { it.id }
+        assertEquals((1..28).map { "t$it" }, emitted)
+    }
+
+    @Test
+    fun watchedTitlesAreStillSkipped() = runTest {
+        val result = source(watched = setOf("b")) { p ->
+            if (p == 1) page("a", "b", "c") else emptyList()
+        }.append(null) as PagingSource.LoadResult.Page
+
+        assertEquals(listOf("a", "c"), result.data.map { it.id })
+    }
+
     @Test
     fun firstAvailableTitles_rethrowsWhenEverySourceFails() = runTest {
         val error = runCatching {

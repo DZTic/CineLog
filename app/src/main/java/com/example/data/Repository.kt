@@ -166,20 +166,21 @@ class SearchPagingSource(
     private val query: String,
     private val typeFilter: TitleType?
 ) : PagingSource<Int, CineTitle>() {
-    override fun getRefreshKey(state: PagingState<Int, CineTitle>): Int? {
-        return state.anchorPosition?.let { anchor ->
-            state.closestPageToPosition(anchor)?.prevKey?.plus(1)
-                ?: state.closestPageToPosition(anchor)?.nextKey?.minus(1)
-        }
-    }
+    // Lists are append-only (no prevKey): a refresh restarts from the first page so that the
+    // titles above the anchor stay reachable (#153).
+    override fun getRefreshKey(state: PagingState<Int, CineTitle>): Int? = null
+
+    /** Ids already emitted by this source: pages overlap when rankings shift (#153). */
+    private val emittedIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, CineTitle> {
         val page = params.key ?: 1
         return try {
             val items = repository.searchTitlesPaged(query, typeFilter, page)
             LoadResult.Page(
-                data = items,
-                prevKey = if (page == 1) null else page - 1,
+                data = items.filter { emittedIds.add(it.id) },
+                // Append only: a refresh starts a new source, so there is nothing to prepend.
+                prevKey = null,
                 nextKey = if (items.isEmpty() || page >= 500) null else page + 1
             )
         } catch (e: Exception) {
@@ -193,25 +194,28 @@ class DiscoverPagingSource(
     private val fetchPage: suspend (page: Int) -> List<CineTitle>,
     private val watchedTitleIds: suspend () -> Set<String>
 ) : PagingSource<Int, CineTitle>() {
+    /**
+     * Ids already emitted by this source. Deduplicating only inside one load() let the same
+     * title appear on two pages (TMDB popularity shifts between calls, Jikan paging), and two
+     * grid items with the same key crash LazyVerticalGrid (#153).
+     */
+    private val emittedIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     constructor(repository: Repository, typeFilter: TitleType) : this(
         // Network only: a failure must not look like the end of the list (#155).
         fetchPage = { page -> repository.fetchTrendingOrPopularPage(typeFilter, page) },
         watchedTitleIds = { repository.getWatchedTitleIds() }
     )
 
-    override fun getRefreshKey(state: PagingState<Int, CineTitle>): Int? {
-        return state.anchorPosition?.let { anchor ->
-            state.closestPageToPosition(anchor)?.prevKey?.plus(1)
-                ?: state.closestPageToPosition(anchor)?.nextKey?.minus(1)
-        }
-    }
+    // Lists are append-only (no prevKey): a refresh restarts from the first page so that the
+    // titles above the anchor stay reachable (#153).
+    override fun getRefreshKey(state: PagingState<Int, CineTitle>): Int? = null
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, CineTitle> {
         val startPage = params.key ?: 1
         return try {
             val watchedIds = watchedTitleIds()
             val accumulated = mutableListOf<CineTitle>()
-            val seenIds = mutableSetOf<String>()
             var currentPage = startPage
             val maxPagesToFetch = 5
             var pagesFetched = 0
@@ -237,7 +241,7 @@ class DiscoverPagingSource(
                 }
 
                 for (item in items) {
-                    if (item.id !in watchedIds && seenIds.add(item.id)) {
+                    if (item.id !in watchedIds && emittedIds.add(item.id)) {
                         accumulated.add(item)
                     }
                 }
@@ -245,8 +249,10 @@ class DiscoverPagingSource(
 
             LoadResult.Page(
                 data = accumulated,
-                prevKey = if (startPage == 1) null else startPage - 1,
-                nextKey = if ((accumulated.isEmpty() && !lastPageHadItems) || currentPage > 500) null else currentPage
+                // Append only: one load spans several API pages, so "startPage - 1" pointed
+                // into pages already shown; a refresh starts a new source anyway.
+                prevKey = null,
+                nextKey = if (!lastPageHadItems || currentPage > 500) null else currentPage
             )
         } catch (e: Exception) {
             if (e is CancellationException) throw e
