@@ -412,7 +412,7 @@ fun SearchScreen(
                             ) {
                                 Icon(Icons.Default.Settings, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Paramètres API", color = Color.Black)
+                                Text("Paramètres API", color = MaterialTheme.colorScheme.onPrimary)
                             }
                         }
                     }

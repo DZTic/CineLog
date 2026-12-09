@@ -34,8 +34,6 @@ import coil.compose.AsyncImage
 import com.example.data.CineTitle
 import com.example.ui.saga.SagaDetailViewModel
 import com.example.ui.theme.CinemaSecondary
-import com.example.ui.theme.CinemaSurfaceVariant
-import com.example.ui.theme.GrayText
 import com.example.ui.theme.StarGold
 
 /**
@@ -113,7 +111,7 @@ fun SagaDetailScreen(
                         onClick = { viewModel.loadSagaDetail(collectionId) },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
-                        Text("Réessayer", color = Color.Black)
+                        Text("Réessayer", color = MaterialTheme.colorScheme.onPrimary)
                     }
                 }
             }
@@ -149,7 +147,7 @@ fun SagaDetailScreen(
                                     Icon(
                                         Icons.Default.Collections,
                                         contentDescription = null,
-                                        tint = GrayText,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(36.dp)
                                     )
                                 }
@@ -205,7 +203,7 @@ fun SagaDetailScreen(
                                 Text(
                                     text = "$watchedCount / ${sagaTitles.size} films vus",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = GrayText
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 if (isSagaComplete) {
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -289,7 +287,7 @@ private fun SagaMovieRow(
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() },
         shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -330,7 +328,7 @@ private fun SagaMovieRow(
                     Text(
                         text = movie.year,
                         style = MaterialTheme.typography.bodySmall,
-                        color = GrayText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (movie.voteAverage > 0f) {
                         Spacer(modifier = Modifier.width(6.dp))
@@ -344,7 +342,7 @@ private fun SagaMovieRow(
                         Text(
                             text = String.format("%.1f", movie.voteAverage),
                             style = MaterialTheme.typography.bodySmall,
-                            color = GrayText
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -361,7 +359,7 @@ private fun SagaMovieRow(
                 Icon(
                     Icons.Default.Bookmark,
                     contentDescription = "Dans la watchlist",
-                    tint = GrayText,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
             }

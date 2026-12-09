@@ -35,9 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.CinemaSurfaceVariant
 import com.example.ui.CollectionViewMode
-import com.example.ui.theme.GrayText
 
 /**
  * Sélecteur Liste / Grille réutilisé partout où l'utilisateur choisit
@@ -129,12 +127,12 @@ fun CollapsibleCategoryHeader(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = GrayText
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Icon(
             imageVector = Icons.Default.ExpandMore,
             contentDescription = if (collapsed) "Développer la catégorie" else "Réduire la catégorie",
-            tint = GrayText,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .size(20.dp)
                 .rotate(rotation)
@@ -165,7 +163,7 @@ fun LocalSearchBar(
             Text(
                 text = placeholder,
                 style = MaterialTheme.typography.bodyMedium,
-                color = GrayText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -174,7 +172,7 @@ fun LocalSearchBar(
             Icon(
                 imageVector = Icons.Default.Search,
                 contentDescription = "Recherche",
-                tint = GrayText,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
         },
@@ -187,7 +185,7 @@ fun LocalSearchBar(
                     Icon(
                         imageVector = Icons.Default.Clear,
                         contentDescription = "Effacer la recherche",
-                        tint = GrayText,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -198,9 +196,9 @@ fun LocalSearchBar(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSearch?.invoke() }),
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = CinemaSurfaceVariant,
-            unfocusedContainerColor = CinemaSurfaceVariant,
-            disabledContainerColor = CinemaSurfaceVariant,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
             disabledIndicatorColor = Color.Transparent,

@@ -1,13 +1,17 @@
 package com.example
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import com.example.ui.theme.AppThemeMode
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -71,6 +75,10 @@ import com.example.util.ConnectivityNetworkMonitor
 import com.example.util.NetworkMonitor
 import org.koin.androidx.compose.koinViewModel
 
+/** Default navigation bar scrims of `enableEdgeToEdge` (androidx.activity). */
+private val LightNavigationScrim = AndroidColor.argb(0xe6, 0xFF, 0xFF, 0xFF)
+private val DarkNavigationScrim = AndroidColor.argb(0x80, 0x1b, 0x1b, 0x1b)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,6 +90,26 @@ class MainActivity : ComponentActivity() {
             val settingsViewModel: SettingsViewModel = koinViewModel()
             val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
             val dynamicColor by settingsViewModel.dynamicColor.collectAsStateWithLifecycle()
+
+            val darkTheme = when (themeMode) {
+                AppThemeMode.DARK -> true
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+            }
+            // System bar icons must follow the app theme, not the system night mode (#151).
+            DisposableEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(
+                        AndroidColor.TRANSPARENT,
+                        AndroidColor.TRANSPARENT
+                    ) { darkTheme },
+                    navigationBarStyle = SystemBarStyle.auto(
+                        LightNavigationScrim,
+                        DarkNavigationScrim
+                    ) { darkTheme }
+                )
+                onDispose {}
+            }
 
             MyApplicationTheme(themeMode = themeMode, dynamicColor = dynamicColor) {
                 MainAppScaffold(networkMonitor = networkMonitor)

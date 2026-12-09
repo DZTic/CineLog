@@ -286,7 +286,7 @@ fun DiscoverScreen(
                                 ) {
                                     Icon(Icons.Default.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Réessayer", color = Color.Black)
+                                    Text("Réessayer", color = MaterialTheme.colorScheme.onPrimary)
                                 }
                             }
                         }
@@ -371,7 +371,7 @@ fun DiscoverScreen(
                                         ) {
                                             Icon(Icons.Default.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
                                             Spacer(modifier = Modifier.width(8.dp))
-                                            Text("R?essayer", color = Color.Black)
+                                            Text("R?essayer", color = MaterialTheme.colorScheme.onPrimary)
                                         }
                                     }
                                 }

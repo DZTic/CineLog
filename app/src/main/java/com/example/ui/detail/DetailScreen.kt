@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -45,8 +46,6 @@ import com.example.ui.components.SwipeToDismissContainer
 import com.example.ui.components.HalfStarRatingBar
 import com.example.ui.components.TypeBadge
 import com.example.ui.components.WatchedBadge
-import com.example.ui.theme.CinemaSurfaceVariant
-import com.example.ui.theme.GrayText
 import com.example.ui.theme.StarGold
 import com.example.util.DateFormatter
 import java.util.Locale
@@ -129,7 +128,7 @@ fun DetailScreen(
                         onClick = { viewModel.loadTitleDetail(titleId) },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
-                        Text("Réessayer", color = Color.Black)
+                        Text("Réessayer", color = MaterialTheme.colorScheme.onPrimary)
                     }
                 }
             }
@@ -176,7 +175,7 @@ fun DetailScreen(
                                         Icon(
                                             Icons.Default.Movie,
                                             contentDescription = null,
-                                            tint = GrayText,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(36.dp)
                                         )
                                     }
@@ -204,13 +203,13 @@ fun DetailScreen(
                                 Text(
                                     text = "Année : ${title.year}",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = GrayText
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 if (!title.studioOrDirector.isNullOrBlank()) {
                                     Text(
                                         text = if (title.type == TitleType.ANIME) "Studio : ${title.studioOrDirector}" else "Réalisation/Casting : ${title.studioOrDirector}",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = GrayText,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -233,7 +232,7 @@ fun DetailScreen(
                                         Text(
                                             text = " (Communauté)",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = GrayText
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -255,7 +254,7 @@ fun DetailScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(16.dp))
-                                            .background(CinemaSurfaceVariant)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
                                             .padding(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
                                         Text(
@@ -413,7 +412,7 @@ fun DetailScreen(
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
                                                 contentDescription = "Voir toute la saga",
-                                                tint = GrayText,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(12.dp)
                                             )
                                         }
@@ -421,7 +420,7 @@ fun DetailScreen(
                                             Text(
                                                 text = title.collectionName,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = GrayText,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -463,7 +462,7 @@ fun DetailScreen(
                                                     .fillMaxWidth()
                                                     .aspectRatio(2f / 3f)
                                                     .clip(RoundedCornerShape(8.dp))
-                                                    .background(CinemaSurfaceVariant)
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant)
                                             ) {
                                                 if (sagaTitle.posterUrl != null) {
                                                     val formattedUrl = androidx.compose.runtime.remember(sagaTitle.posterUrl) { com.example.util.formatPosterUrl(sagaTitle.posterUrl, com.example.util.PosterSize.CARD) }
@@ -490,7 +489,7 @@ fun DetailScreen(
                                             Text(
                                                 text = sagaTitle.year,
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = GrayText
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -519,13 +518,13 @@ fun DetailScreen(
                                     val accentColor = when (status) {
                                         SeasonStatus.WATCHED -> Color(0xFF4CAF50)
                                         SeasonStatus.WATCHING -> Color(0xFFFFA726)
-                                        SeasonStatus.NOT_WATCHED -> CinemaSurfaceVariant
+                                        SeasonStatus.NOT_WATCHED -> MaterialTheme.colorScheme.surfaceVariant
                                     }
                                     Card(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(vertical = 4.dp),
-                                        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                                         border = if (status != SeasonStatus.NOT_WATCHED) {
                                             BorderStroke(1.dp, accentColor.copy(alpha = 0.6f))
                                         } else {
@@ -542,7 +541,7 @@ fun DetailScreen(
                                                     text = season.name,
                                                     modifier = Modifier.weight(1f),
                                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                    color = Color.White,
+                                                    color = MaterialTheme.colorScheme.onSurface,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -550,7 +549,7 @@ fun DetailScreen(
                                                 Text(
                                                     text = "${season.episodeCount} épisodes",
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = GrayText
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
                                             Spacer(modifier = Modifier.height(8.dp))
@@ -560,7 +559,7 @@ fun DetailScreen(
                                                     val optionColor = when (option) {
                                                         SeasonStatus.WATCHED -> Color(0xFF4CAF50)
                                                         SeasonStatus.WATCHING -> Color(0xFFFFA726)
-                                                        SeasonStatus.NOT_WATCHED -> GrayText
+                                                        SeasonStatus.NOT_WATCHED -> MaterialTheme.colorScheme.onSurfaceVariant
                                                     }
                                                     Box(
                                                         modifier = Modifier
@@ -571,7 +570,7 @@ fun DetailScreen(
                                                             )
                                                             .border(
                                                                 width = 1.dp,
-                                                                color = if (selected) optionColor else GrayText.copy(alpha = 0.4f),
+                                                                color = if (selected) optionColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                                                                 shape = RoundedCornerShape(12.dp)
                                                             )
                                                             .clickable {
@@ -588,7 +587,7 @@ fun DetailScreen(
                                                             style = MaterialTheme.typography.bodySmall.copy(
                                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                                                             ),
-                                                            color = if (selected) optionColor else GrayText
+                                                            color = if (selected) optionColor else MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
                                                     }
                                                 }
@@ -628,7 +627,7 @@ fun DetailScreen(
                                 Text(
                                     text = "Vous n'avez pas encore journalisé ce titre. Cliquez sur le bouton ci-dessus pour ajouter votre premier visionnage !",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = GrayText,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
                             }
@@ -687,7 +686,7 @@ fun DetailScreen(
                         Text(
                             "Vous n'avez créé aucune liste personnalisée pour l'instant. Allez dans l'onglet 'Mes listes' pour créer votre première liste.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = GrayText
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         Column {
@@ -710,13 +709,13 @@ fun DetailScreen(
                                                 showListDialog = false
                                             }
                                         },
-                                    colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant)
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                                 ) {
                                     Text(
                                         text = list.name,
                                         modifier = Modifier.padding(16.dp),
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White
+                                        color = MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -746,7 +745,7 @@ fun LogItemRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -766,14 +765,14 @@ fun LogItemRow(
                             Icon(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = null,
-                                tint = GrayText,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(10.dp)
                             )
                             Spacer(modifier = Modifier.width(2.dp))
                             Text(
                                 text = "Revisionnage",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = GrayText,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 10.sp
                             )
                         }
@@ -786,7 +785,7 @@ fun LogItemRow(
                         Icon(
                             imageVector = Icons.Default.Edit,
                             contentDescription = "Modifier le visionnage du $formattedDate",
-                            tint = GrayText,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -853,12 +852,14 @@ fun LogItemRow(
 
 @Composable
 private fun OnSurfaceColor(genre: String): Color {
+    // Pastel accents only read on a dark chip; use deeper shades on a light one (#151).
+    val light = MaterialTheme.colorScheme.surfaceVariant.luminance() > 0.5f
     return when (genre.lowercase()) {
-        "action" -> Color(0xFFFF8A80)
-        "science-fiction", "sci-fi" -> Color(0xFF80D8FF)
-        "drame" -> Color(0xFFFFD180)
-        "animation", "anime" -> Color(0xFFCCFF90)
-        "fantastique" -> Color(0xFFEA80FC)
+        "action" -> if (light) Color(0xFFC62828) else Color(0xFFFF8A80)
+        "science-fiction", "sci-fi" -> if (light) Color(0xFF01579B) else Color(0xFF80D8FF)
+        "drame" -> if (light) Color(0xFF9A4A00) else Color(0xFFFFD180)
+        "animation", "anime" -> if (light) Color(0xFF33691E) else Color(0xFFCCFF90)
+        "fantastique" -> if (light) Color(0xFF8E24AA) else Color(0xFFEA80FC)
         else -> MaterialTheme.colorScheme.onSurface
     }
 }

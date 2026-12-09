@@ -44,8 +44,6 @@ import com.example.ui.lists.ListsViewModel
 import com.example.ui.components.EmptyState
 import com.example.ui.components.SwipeToDismissContainer
 import com.example.ui.components.TypeBadge
-import com.example.ui.theme.CinemaSurfaceVariant
-import com.example.ui.theme.GrayText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -215,7 +213,7 @@ fun ListsScreen(
                                     .testTag("custom_list_item_${list.id}")
                                     .clickable { activeListId = list.id },
                                 shape = RoundedCornerShape(12.dp),
-                                colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant)
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -243,7 +241,7 @@ fun ListsScreen(
                                         Text(
                                             text = list.description,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = GrayText,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -321,7 +319,7 @@ fun ListsScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.testTag("btn_confirm_create_list")
                         ) {
-                            Text("Créer", color = Color.Black, fontWeight = FontWeight.Bold)
+                            Text("Créer", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
                         }
                     },
                     dismissButton = {
@@ -401,7 +399,7 @@ fun ListsScreen(
                     Text(
                         text = listDetail?.description ?: "",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = GrayText,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
@@ -445,7 +443,7 @@ fun ListsScreen(
                                             scaleY = if (isDragging) 1.02f else 1f
                                         }
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(CinemaSurfaceVariant)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
                                         .padding(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -453,7 +451,7 @@ fun ListsScreen(
                                     Icon(
                                         imageVector = Icons.Default.DragHandle,
                                         contentDescription = "Réordonner ${cineTitle.title}",
-                                        tint = if (isDragging) MaterialTheme.colorScheme.primary else GrayText,
+                                        tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier
                                             .padding(end = 8.dp)
                                             .testTag("drag_handle_${item.id}")
@@ -497,7 +495,7 @@ fun ListsScreen(
                                                 Icon(
                                                     imageVector = Icons.Default.Movie,
                                                     contentDescription = null,
-                                                    tint = GrayText,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             }

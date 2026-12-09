@@ -25,7 +25,6 @@ import com.example.data.CineTitle
 import com.example.data.DbLogEntry
 import com.example.ui.log.LogViewModel
 import com.example.ui.components.HalfStarRatingBar
-import com.example.ui.theme.CinemaSurfaceVariant
 import com.example.util.DateFormatter
 import java.util.*
 
@@ -150,7 +149,7 @@ fun LogBottomSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(CinemaSurfaceVariant)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
                         .clickable { datePickerDialog.show() }
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -261,8 +260,8 @@ fun LogBottomSheet(
                         .testTag("input_critique"),
                     shape = RoundedCornerShape(8.dp),
                     colors = TextFieldDefaults.colors(
-                        focusedContainerColor = CinemaSurfaceVariant,
-                        unfocusedContainerColor = CinemaSurfaceVariant,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                         focusedIndicatorColor = Color.Transparent,
                         unfocusedIndicatorColor = Color.Transparent,
                         focusedTextColor = MaterialTheme.colorScheme.onSurface,
