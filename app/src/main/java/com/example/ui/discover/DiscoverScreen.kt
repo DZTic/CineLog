@@ -34,6 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.paging.LoadState
+import com.example.ui.components.PagingErrorMessage
+import com.example.ui.components.pagingAppendFooter
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.example.data.CineTitle
@@ -206,20 +208,14 @@ fun DiscoverScreen(
                             modifier = Modifier.align(Alignment.Center)
                         )
                     } else if (refreshState is LoadState.Error) {
-                        Column(
+                        PagingErrorMessage(
+                            error = refreshState.error,
+                            onRetry = { searchPagingItems.retry() },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(24.dp)
-                                .align(Alignment.Center),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = (refreshState as LoadState.Error).error.localizedMessage ?: "Erreur de connexion.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.error,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                            )
-                        }
+                                .align(Alignment.Center)
+                        )
                     } else if (searchPagingItems.itemCount == 0) {
                         EmptyState(
                             message = "Aucun titre trouvé pour '$query'.",
@@ -248,6 +244,7 @@ fun DiscoverScreen(
                                     )
                                 }
                             }
+                            pagingAppendFooter(searchPagingItems)
                         }
                     }
                 }
@@ -354,26 +351,11 @@ fun DiscoverScreen(
                                     modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    PagingErrorMessage(
+                                        error = refreshState.error,
+                                        onRetry = { discoverPagingItems.retry() },
                                         modifier = Modifier.padding(24.dp)
-                                    ) {
-                                        Text(
-                                            text = (refreshState as LoadState.Error).error.localizedMessage ?: "Erreur de connexion.",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.error,
-                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                        )
-                                        Spacer(modifier = Modifier.height(16.dp))
-                                        Button(
-                                            onClick = { discoverPagingItems.retry() },
-                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                                        ) {
-                                            Icon(Icons.Default.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("R?essayer", color = MaterialTheme.colorScheme.onPrimary)
-                                        }
-                                    }
+                                    )
                                 }
                             } else if (discoverPagingItems.itemCount == 0) {
                                 Box(
@@ -407,6 +389,7 @@ fun DiscoverScreen(
                                             )
                                         }
                                     }
+                                    pagingAppendFooter(discoverPagingItems)
                                 }
                             }
                        }

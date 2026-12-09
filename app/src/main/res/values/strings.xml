@@ -62,4 +62,10 @@
     <string name="backup_import_error">Erreur d\'import : %1$s</string>
     <string name="backup_import_too_large">Fichier trop volumineux pour être une sauvegarde CinéLog.</string>
     <string name="profile_metadata_coverage">Genres, réalisateurs et durée calculés sur %1$d / %2$d titres (chargement en cours ou hors ligne).</string>
+    <string name="action_retry">Réessayer</string>
+    <string name="error_network">Pas de connexion. Vérifiez votre réseau puis réessayez.</string>
+    <string name="error_rate_limited">Trop de requêtes. Réessayez dans un instant.</string>
+    <string name="error_unauthorized">Accès refusé par le service. Vérifiez la clé API dans les Paramètres.</string>
+    <string name="error_server">Le service ne répond pas. Réessayez plus tard.</string>
+    <string name="error_generic">Une erreur est survenue lors du chargement.</string>
 </resources>

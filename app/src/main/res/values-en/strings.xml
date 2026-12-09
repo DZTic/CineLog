@@ -64,4 +64,10 @@
     <string name="backup_import_error">Import failed: %1$s</string>
     <string name="backup_import_too_large">File is too large to be a CinéLog backup.</string>
     <string name="profile_metadata_coverage">Genres, directors and runtime based on %1$d / %2$d titles (still loading or offline).</string>
+    <string name="action_retry">Retry</string>
+    <string name="error_network">No connection. Check your network and try again.</string>
+    <string name="error_rate_limited">Too many requests. Try again in a moment.</string>
+    <string name="error_unauthorized">The service refused access. Check the API key in Settings.</string>
+    <string name="error_server">The service is not responding. Try again later.</string>
+    <string name="error_generic">Something went wrong while loading.</string>
 </resources>

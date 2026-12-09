@@ -7,6 +7,7 @@ import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import com.example.R
 import com.example.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -134,6 +135,32 @@ data class CineTitle(
     val runtime: Int? = null
 )
 
+/** One network source of titles, tried in order by [firstAvailableTitles]. */
+class TitleSource(val name: String, val fetch: suspend () -> List<CineTitle>)
+
+/**
+ * Tries [sources] in order and returns the first non-empty result. An empty list means at
+ * least one source answered "no results" (real end of list); if every source threw, the last
+ * error is rethrown instead of being disguised as an empty page (#155).
+ */
+internal suspend fun firstAvailableTitles(tag: String, vararg sources: TitleSource): List<CineTitle> {
+    var lastError: Exception? = null
+    var anySucceeded = false
+    for (source in sources) {
+        try {
+            val items = source.fetch()
+            anySucceeded = true
+            if (items.isNotEmpty()) return items
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.e(tag, "${source.name} failed: ${e.localizedMessage}")
+            lastError = e
+        }
+    }
+    if (!anySucceeded && lastError != null) throw lastError
+    return emptyList()
+}
+
 class SearchPagingSource(
     private val repository: Repository,
     private val query: String,
@@ -156,15 +183,22 @@ class SearchPagingSource(
                 nextKey = if (items.isEmpty() || page >= 500) null else page + 1
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             LoadResult.Error(e)
         }
     }
 }
 
 class DiscoverPagingSource(
-    private val repository: Repository,
-    private val typeFilter: TitleType
+    private val fetchPage: suspend (page: Int) -> List<CineTitle>,
+    private val watchedTitleIds: suspend () -> Set<String>
 ) : PagingSource<Int, CineTitle>() {
+    constructor(repository: Repository, typeFilter: TitleType) : this(
+        // Network only: a failure must not look like the end of the list (#155).
+        fetchPage = { page -> repository.fetchTrendingOrPopularPage(typeFilter, page) },
+        watchedTitleIds = { repository.getWatchedTitleIds() }
+    )
+
     override fun getRefreshKey(state: PagingState<Int, CineTitle>): Int? {
         return state.anchorPosition?.let { anchor ->
             state.closestPageToPosition(anchor)?.prevKey?.plus(1)
@@ -175,7 +209,7 @@ class DiscoverPagingSource(
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, CineTitle> {
         val startPage = params.key ?: 1
         return try {
-            val watchedIds = repository.getWatchedTitleIds()
+            val watchedIds = watchedTitleIds()
             val accumulated = mutableListOf<CineTitle>()
             val seenIds = mutableSetOf<String>()
             var currentPage = startPage
@@ -185,7 +219,15 @@ class DiscoverPagingSource(
             var lastPageHadItems = true
 
             while (accumulated.size < targetSize && currentPage <= 500 && pagesFetched < maxPagesToFetch) {
-                val items = repository.getTrendingOrPopularPaged(typeFilter, currentPage)
+                val items = try {
+                    fetchPage(currentPage)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    // Nothing to show yet: let Paging expose a retryable error. Otherwise keep
+                    // what we have and retry the failed page on the next append.
+                    if (accumulated.isEmpty()) return LoadResult.Error(e)
+                    break
+                }
                 pagesFetched++
                 currentPage++
 
@@ -207,6 +249,7 @@ class DiscoverPagingSource(
                 nextKey = if ((accumulated.isEmpty() && !lastPageHadItems) || currentPage > 500) null else currentPage
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             LoadResult.Error(e)
         }
     }
@@ -545,6 +588,9 @@ class Repository(
 
     suspend fun searchTitlesPaged(query: String, typeFilter: TitleType? = null, page: Int = 1): List<CineTitle> = coroutineScope {
         if (query.trim().isEmpty()) return@coroutineScope emptyList()
+        // Partial results are kept when one source fails; if every queried source fails the
+        // error is rethrown so the UI shows "retry" instead of "no results" (#155).
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<Exception>()
 
         val filmsDeferred = if (typeFilter == null || typeFilter == TitleType.FILM) {
             async(Dispatchers.IO) {
@@ -552,7 +598,9 @@ class Repository(
                     val response = tmdbApi.searchMovie(query, page = page)
                     response.results.map { it.toCineTitle() }
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     Log.e(tag, "Error searching TMDB movie: ${e.localizedMessage}")
+                    failures += e
                     emptyList()
                 }
             }
@@ -563,7 +611,9 @@ class Repository(
                 try {
                     tmdbApi.searchTv(query, page = page).results
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     Log.e(tag, "Error searching TMDB TV: ${e.localizedMessage}")
+                    failures += e
                     emptyList<TmdbTvResult>()
                 }
             }
@@ -575,7 +625,9 @@ class Repository(
                     val response = withJikanRateLimit { jikanApi.searchAnime(query, page = page) }
                     response.data?.map { it.toCineTitle() } ?: emptyList()
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     Log.e(tag, "Error searching Jikan Anime: ${e.localizedMessage}")
+                    failures += e
                     emptyList()
                 }
             }
@@ -584,6 +636,8 @@ class Repository(
         val films = filmsDeferred?.await() ?: emptyList()
         val tvResults = seriesResultDeferred?.await() ?: emptyList()
         val jikanAnime = animeDeferred?.await() ?: emptyList()
+        val sourcesQueried = listOfNotNull(filmsDeferred, seriesResultDeferred, animeDeferred).size
+        if (sourcesQueried > 0 && failures.size == sourcesQueried) throw failures.first()
 
         val (animeFromTmdb, pureSeries) = tvResults.partition { it.isLikelyAnime() }
         val series = if (typeFilter == null || typeFilter == TitleType.SERIE) {
@@ -714,94 +768,90 @@ class Repository(
         ) { page -> getTrendingOrPopularPaged(type, page = page) }
     }
 
+    /**
+     * Carousel variant: never fails, falls back to the bundled static titles when every
+     * network source is down. Paged lists use [fetchTrendingOrPopularPage] instead, so a
+     * transient error surfaces as a retryable error rather than a fake end of list (#155).
+     */
     suspend fun getTrendingOrPopularPaged(type: TitleType, page: Int = 1): List<CineTitle> = withContext(Dispatchers.IO) {
-        when (type) {
-            TitleType.FILM -> {
-                try {
-                    val discover = tmdbApi.discoverMovies(page = page).results.map { it.toCineTitle() }
-                    if (discover.isNotEmpty()) discover else tmdbApi.getTrendingMovies(page = page).results.map { it.toCineTitle() }
-                } catch (e: Exception) {
-                    try {
-                        tmdbApi.getTrendingMovies(page = page).results.map { it.toCineTitle() }
-                    } catch (e2: Exception) {
-                        Log.e(tag, "Error fetching trending movies: ${e2.localizedMessage}")
-                        getFallbackFilmsPaged(page)
-                    }
-                }
-            }
-            TitleType.SERIE -> {
-                try {
-                    val discover = tmdbApi.discoverTv(
-                        withoutGenres = "16",
-                        page = page
-                    ).results.filterNot { it.isLikelyAnime() }.map { it.toCineTitle() }
-                    if (discover.isNotEmpty()) discover else tmdbApi.getTrendingTv(page = page).results.filterNot { it.isLikelyAnime() }.map { it.toCineTitle() }
-                } catch (e: Exception) {
-                    try {
-                        tmdbApi.getTrendingTv(page = page).results.filterNot { it.isLikelyAnime() }.map { it.toCineTitle() }
-                    } catch (e2: Exception) {
-                        Log.e(tag, "Error fetching trending TV: ${e2.localizedMessage}")
-                        getFallbackSeriesPaged(page)
-                    }
-                }
-            }
-            TitleType.ANIME -> {
-                // Jikan est souvent injoignable (504/429, reset TLS) : après un échec on le
-                // court-circuite un moment pour ne pas repayer l'échec à chaque page.
-                if (System.currentTimeMillis() >= jikanTopAnimeSkipUntil) {
-                    try {
-                        val jikanAnime = withJikanRateLimit {
-                            if (System.currentTimeMillis() < jikanTopAnimeSkipUntil) null
-                            else jikanApi.getTopAnime(page = page)
-                        }?.data?.map { it.toCineTitle() } ?: emptyList()
-                        if (jikanAnime.isNotEmpty()) {
-                            return@withContext jikanAnime
-                        }
-                    } catch (e: Exception) {
-                        jikanTopAnimeSkipUntil = System.currentTimeMillis() + JIKAN_FAILURE_COOLDOWN_MS
-                        Log.e(tag, "Error fetching top anime from Jikan: ${e.localizedMessage}")
-                    }
-                }
-                try {
-                    val tmdbAnime = tmdbApi.discoverTv(
-                        withGenres = "16",
-                        withOriginalLanguage = "ja",
-                        page = page
-                    ).results.map { it.toAnimeCineTitle() }
-                    if (tmdbAnime.isNotEmpty()) {
-                        return@withContext tmdbAnime
-                    }
-                } catch (e: Exception) {
-                    Log.e(tag, "Error fetching TMDB discover anime: ${e.localizedMessage}")
-                }
-                getAnimeFromTmdbFallback(page)
+        try {
+            fetchTrendingOrPopularPage(type, page)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.e(tag, "Trending/popular ${type.name} page $page unavailable, using static titles: ${e.localizedMessage}")
+            when (type) {
+                TitleType.FILM -> getFallbackFilmsPaged(page)
+                TitleType.SERIE -> getFallbackSeriesPaged(page)
+                TitleType.ANIME -> getFallbackAnimePaged(page)
             }
         }
     }
 
-    private suspend fun getAnimeFromTmdbFallback(page: Int): List<CineTitle> {
+    /**
+     * Fetches one page of trending/popular titles from the network, trying each source in
+     * turn. Returns an empty list only when a source answered with no results (real end of
+     * list); throws the last error when every source failed (#155).
+     */
+    suspend fun fetchTrendingOrPopularPage(type: TitleType, page: Int = 1): List<CineTitle> = withContext(Dispatchers.IO) {
+        when (type) {
+            TitleType.FILM -> firstAvailableTitles(
+                tag,
+                TitleSource("TMDB discover movies") { tmdbApi.discoverMovies(page = page).results.map { it.toCineTitle() } },
+                TitleSource("TMDB trending movies") { tmdbApi.getTrendingMovies(page = page).results.map { it.toCineTitle() } }
+            )
+            TitleType.SERIE -> firstAvailableTitles(
+                tag,
+                TitleSource("TMDB discover TV") {
+                    tmdbApi.discoverTv(withoutGenres = "16", page = page)
+                        .results.filterNot { it.isLikelyAnime() }.map { it.toCineTitle() }
+                },
+                TitleSource("TMDB trending TV") {
+                    tmdbApi.getTrendingTv(page = page).results.filterNot { it.isLikelyAnime() }.map { it.toCineTitle() }
+                }
+            )
+            TitleType.ANIME -> {
+                val sources = mutableListOf<TitleSource>()
+                // Jikan est souvent injoignable (504/429, reset TLS) : après un échec on le
+                // court-circuite un moment pour ne pas repayer l'échec à chaque page.
+                if (System.currentTimeMillis() >= jikanTopAnimeSkipUntil) {
+                    sources += TitleSource("Jikan top anime") {
+                        try {
+                            withJikanRateLimit {
+                                if (System.currentTimeMillis() < jikanTopAnimeSkipUntil) null
+                                else jikanApi.getTopAnime(page = page)
+                            }?.data?.map { it.toCineTitle() }
+                                ?: throw java.io.IOException("Jikan temporairement ignoré")
+                        } catch (e: Exception) {
+                            if (e !is CancellationException) {
+                                jikanTopAnimeSkipUntil = System.currentTimeMillis() + JIKAN_FAILURE_COOLDOWN_MS
+                            }
+                            throw e
+                        }
+                    }
+                }
+                sources += TitleSource("TMDB discover anime") {
+                    tmdbApi.discoverTv(withGenres = "16", withOriginalLanguage = "ja", page = page)
+                        .results.map { it.toAnimeCineTitle() }
+                }
+                sources += TitleSource("TMDB anime search") { searchAnimeOnTmdb(page) }
+                sources += TitleSource("TMDB trending anime") {
+                    tmdbApi.getTrendingTv(page = page).results.filter { it.isLikelyAnime() }.map { it.toAnimeCineTitle() }
+                }
+                firstAvailableTitles(tag, *sources.toTypedArray())
+            }
+        }
+    }
+
+    private suspend fun searchAnimeOnTmdb(page: Int): List<CineTitle> {
         val searchKeywords = listOf(
             "anime", "naruto", "one piece", "dragon ball", "attack on titan",
             "demon slayer", "bleach", "jujutsu kaisen", "hunter x hunter", "my hero academia"
         )
-        return try {
-            val query = searchKeywords.getOrElse((page - 1) % searchKeywords.size) { "anime" }
-            val searchPage = ((page - 1) / searchKeywords.size) + 1
-            val searchResults = tmdbApi.searchTv(query = query, page = searchPage).results
-                .filter { it.isLikelyAnime() || it.originalLanguage == "ja" }
-                .map { it.toAnimeCineTitle() }
-            if (searchResults.isNotEmpty()) {
-                searchResults
-            } else {
-                val trending = tmdbApi.getTrendingTv(page = page).results
-                    .filter { it.isLikelyAnime() }
-                    .map { it.toAnimeCineTitle() }
-                if (trending.isNotEmpty()) trending else getFallbackAnimePaged(page)
-            }
-        } catch (e: Exception) {
-            Log.e(tag, "Error fetching TMDB fallback anime: ${e.localizedMessage}")
-            getFallbackAnimePaged(page)
-        }
+        val query = searchKeywords.getOrElse((page - 1) % searchKeywords.size) { "anime" }
+        val searchPage = ((page - 1) / searchKeywords.size) + 1
+        return tmdbApi.searchTv(query = query, page = searchPage).results
+            .filter { it.isLikelyAnime() || it.originalLanguage == "ja" }
+            .map { it.toAnimeCineTitle() }
     }
 
     private fun TmdbMovieResult.toCineTitle(): CineTitle {

@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.paging.LoadState
+import com.example.ui.components.PagingErrorMessage
+import com.example.ui.components.pagingAppendFooter
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.example.data.CineTitle
@@ -398,11 +400,9 @@ fun SearchScreen(
                             .align(Alignment.Center),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = (refreshState as LoadState.Error).error.localizedMessage ?: "Erreur de connexion.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            textAlign = TextAlign.Center
+                        PagingErrorMessage(
+                            error = refreshState.error,
+                            onRetry = { lazyPagingItems.retry() }
                         )
                         if (onNavigateToSettings != null && apiKey.isEmpty()) {
                             Spacer(modifier = Modifier.height(12.dp))
@@ -497,6 +497,7 @@ fun SearchScreen(
                                 )
                             }
                         }
+                        pagingAppendFooter(lazyPagingItems)
                     }
                 }
             }
