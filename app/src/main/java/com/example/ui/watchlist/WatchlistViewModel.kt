@@ -132,6 +132,22 @@ class WatchlistViewModel(
         viewModelScope.launch(Dispatchers.IO) { preferenceManager.updateWatchlistYearFilter(year ?: "") }
     }
 
+    init {
+    // Created before DataStore's first read: the getters returned defaults, read again (#140).
+        if (!preferenceManager.isLoaded) viewModelScope.launch {
+            preferenceManager.awaitLoaded()
+            _watchlistViewMode.value = runCatching { CollectionViewMode.valueOf(preferenceManager.getWatchlistViewMode()) }
+                .getOrDefault(CollectionViewMode.GRID)
+            _watchlistCollapsedCategories.value = preferenceManager.getWatchlistCollapsedCategories()
+            _watchlistSort.value = runCatching { WatchlistSortOrder.valueOf(preferenceManager.getWatchlistSort()) }
+                .getOrDefault(WatchlistSortOrder.DATE_ADDED)
+            _watchlistTypeFilter.value = preferenceManager.getWatchlistTypeFilter()
+                .takeIf { it.isNotBlank() }?.let { TitleType.parseOrNull(it) }
+            _watchlistGenreFilter.value = preferenceManager.getWatchlistGenreFilter().takeIf { it.isNotBlank() }
+            _watchlistYearFilter.value = preferenceManager.getWatchlistYearFilter().takeIf { it.isNotBlank() }
+        }
+    }
+
     val watchlistHasActiveFilters: Flow<Boolean> = combine(
         _watchlistTypeFilter, _watchlistGenreFilter, _watchlistYearFilter, _searchQuery
     ) { type, genre, year, search ->

@@ -26,6 +26,9 @@ class CineLogApplication : Application(), ImageLoaderFactory {
                 modules(appModules)
             }
         }
+        // Start reading DataStore now, so the preferences are loaded before the first screen's
+        // ViewModels read them (their getters no longer block, #140).
+        org.koin.core.context.GlobalContext.get().get<com.example.data.PreferenceManager>()
     }
 
     override fun newImageLoader(): ImageLoader {

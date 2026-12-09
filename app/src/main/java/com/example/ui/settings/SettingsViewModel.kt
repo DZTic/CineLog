@@ -78,6 +78,16 @@ class SettingsViewModel(
     private val _appLanguage = MutableStateFlow(preferenceManager.getAppLanguage())
     val appLanguage: StateFlow<String> = _appLanguage.asStateFlow()
 
+    init {
+    // Created before DataStore's first read: the getters returned defaults, read again (#140).
+        // (Theme mode and dynamic colour already follow their flows, see #150.)
+        if (!preferenceManager.isLoaded) viewModelScope.launch {
+            preferenceManager.awaitLoaded()
+            _tmdbApiKey.value = preferenceManager.getTmdbApiKey()
+            _appLanguage.value = preferenceManager.getAppLanguage()
+        }
+    }
+
     fun setTmdbApiKey(key: String): Job {
         _tmdbApiKey.value = key
         return viewModelScope.launch(ioDispatcher) { preferenceManager.updateTmdbApiKey(key) }

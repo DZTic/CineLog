@@ -578,7 +578,12 @@ class Repository(
         customListDao.updateCustomListTitlesOrder(items)
     }
 
+    // Called from network code on background threads only: waiting for the first DataStore
+    // read there is fine, and avoids sending the first requests without the user's key (#140).
     private fun getTmdbKey(): String {
+        if (!preferenceManager.isLoaded) {
+            return kotlinx.coroutines.runBlocking { preferenceManager.getTmdbApiKeyAsync() }
+        }
         return preferenceManager.getTmdbApiKey()
     }
 

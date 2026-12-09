@@ -72,6 +72,18 @@ class HomeViewModel(
     private val _hasDismissedOnboarding = MutableStateFlow(preferenceManager.hasDismissedOnboarding())
     val hasDismissedOnboarding: StateFlow<Boolean> = _hasDismissedOnboarding.asStateFlow()
 
+    init {
+    // Created before DataStore's first read: the getters returned defaults, read again (#140).
+        if (!preferenceManager.isLoaded) viewModelScope.launch {
+            preferenceManager.awaitLoaded()
+            _homeViewMode.value = runCatching { CollectionViewMode.valueOf(preferenceManager.getHomeViewMode()) }
+                .getOrDefault(CollectionViewMode.LIST)
+            _homeCollapsedCategories.value = preferenceManager.getHomeCollapsedCategories()
+            _tmdbApiKey.value = preferenceManager.getTmdbApiKey()
+            _hasDismissedOnboarding.value = preferenceManager.hasDismissedOnboarding()
+        }
+    }
+
     fun dismissOnboarding() {
         _hasDismissedOnboarding.value = true
         viewModelScope.launch(Dispatchers.IO) { preferenceManager.updateHasDismissedOnboarding(true) }
