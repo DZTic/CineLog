@@ -57,17 +57,23 @@ class SettingsViewModel(
     private val _tmdbApiKey = MutableStateFlow(preferenceManager.getTmdbApiKey())
     val tmdbApiKey: StateFlow<String> = _tmdbApiKey.asStateFlow()
 
-    private val _themeMode = MutableStateFlow(
-        try {
-            AppThemeMode.valueOf(preferenceManager.getThemeMode())
-        } catch (_: Exception) {
-            AppThemeMode.DARK
-        }
-    )
+    private val _themeMode = MutableStateFlow(parseThemeMode(preferenceManager.getThemeMode()))
     val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
 
     private val _dynamicColor = MutableStateFlow(preferenceManager.isDynamicColorEnabled())
     val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
+
+    init {
+        // The Activity-scoped instance (which drives the app theme) and the Settings screen's
+        // instance are distinct: follow the persisted value so a change made in one instance
+        // reaches the other without restarting the app (#150).
+        viewModelScope.launch {
+            preferenceManager.themeModeFlow.collect { _themeMode.value = parseThemeMode(it) }
+        }
+        viewModelScope.launch {
+            preferenceManager.dynamicColorFlow.collect { _dynamicColor.value = it }
+        }
+    }
 
     private val _appLanguage = MutableStateFlow(preferenceManager.getAppLanguage())
     val appLanguage: StateFlow<String> = _appLanguage.asStateFlow()
@@ -173,6 +179,10 @@ class SettingsViewModel(
     }
 
     companion object {
+        internal fun parseThemeMode(raw: String): AppThemeMode =
+            AppThemeMode.entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) }
+                ?: AppThemeMode.DARK
+
         /** Largest backup the import accepts; real exports are far smaller. */
         const val MAX_IMPORT_BYTES = 20 * 1024 * 1024
     }

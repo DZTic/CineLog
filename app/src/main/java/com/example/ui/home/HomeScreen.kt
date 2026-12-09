@@ -53,8 +53,6 @@ import com.example.ui.components.TypeBadge
 import com.example.ui.components.ViewModeToggle
 import com.example.ui.components.groupBySaga
 import com.example.ui.theme.CinemaSecondary
-import com.example.ui.theme.CinemaSurfaceVariant
-import com.example.ui.theme.GrayText
 import com.example.ui.theme.StarGold
 import com.example.util.DateFormatter
 import java.util.Locale
@@ -522,7 +520,7 @@ fun StatCard(
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(
             modifier = Modifier
@@ -546,7 +544,7 @@ fun StatCard(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = GrayText
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -571,7 +569,7 @@ fun RecentActivityRow(
             .testTag("log_entry_row_${log.id}")
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onTitleClick() },
         shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Row(
             modifier = Modifier
@@ -604,7 +602,7 @@ fun RecentActivityRow(
                         Icon(
                             imageVector = Icons.Default.Movie,
                             contentDescription = null,
-                            tint = GrayText.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -624,7 +622,7 @@ fun RecentActivityRow(
                     Text(
                         text = "Vu le $formattedDate",
                         style = MaterialTheme.typography.bodySmall,
-                        color = GrayText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -701,7 +699,7 @@ fun SagaActivityRow(
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() },
         shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Row(
             modifier = Modifier
@@ -734,7 +732,7 @@ fun SagaActivityRow(
                         Icon(
                             imageVector = Icons.Default.Collections,
                             contentDescription = null,
-                            tint = GrayText.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -766,7 +764,7 @@ fun SagaActivityRow(
                     Text(
                         text = "Dernier vu le $formattedDate",
                         style = MaterialTheme.typography.bodySmall,
-                        color = GrayText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -797,7 +795,7 @@ fun SagaActivityRow(
                 Text(
                     text = "$count films vus de la saga",
                     style = MaterialTheme.typography.bodySmall,
-                    color = GrayText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -849,7 +847,7 @@ fun SuggestionItemCard(
                         Icon(
                             imageVector = Icons.Default.Movie,
                             contentDescription = null,
-                            tint = GrayText.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             modifier = Modifier.size(32.dp)
                         )
                     }
@@ -885,7 +883,7 @@ fun SuggestionItemCard(
                     Text(
                         text = String.format(Locale.FRENCH, "%.1f", title.voteAverage),
                         style = MaterialTheme.typography.labelSmall,
-                        color = GrayText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

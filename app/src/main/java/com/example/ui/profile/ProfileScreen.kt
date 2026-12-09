@@ -19,18 +19,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.DbLogEntry
 import com.example.data.ProfileStats
 import com.example.data.TitleType
 import com.example.ui.profile.ProfileViewModel
 import com.example.ui.components.EmptyState
 import com.example.ui.components.SkeletonProfileContent
-import com.example.ui.theme.CinemaSurfaceVariant
 import com.example.ui.theme.CinemaTertiary
-import com.example.ui.theme.GrayText
 import com.example.ui.theme.StarGold
 import com.example.util.DateFormatter
 import java.util.*
@@ -87,7 +88,7 @@ fun ProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(enabled = onNavigateToLists != null) { onNavigateToLists?.invoke() },
-                        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Row(
@@ -114,7 +115,7 @@ fun ProfileScreen(
                                     Text(
                                         text = "${customLists.size} liste(s) personnalisée(s)",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = GrayText
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -146,6 +147,18 @@ fun ProfileScreen(
                         // Nouvelles statistiques issue #29
                         StreakCard(stats = stats)
                         MonthlyScoreCard(stats = stats)
+                        if (stats.titlesWithMetadata < stats.distinctTitles) {
+                            Text(
+                                text = stringResource(
+                                    R.string.profile_metadata_coverage,
+                                    stats.titlesWithMetadata,
+                                    stats.distinctTitles
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("profile_metadata_coverage")
+                            )
+                        }
                         TopGenresCard(stats = stats)
                         TopDirectorsOrStudiosCard(stats = stats)
                         CommunityDeltaCard(stats = stats)
@@ -179,7 +192,7 @@ fun StatsOverviewPanel(
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         shape = RoundedCornerShape(12.dp)
     ) {
         Row(
@@ -194,7 +207,7 @@ fun StatsOverviewPanel(
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.primary
                 )
-                Text(text = "Titres vus", style = MaterialTheme.typography.bodySmall, color = GrayText)
+                Text(text = "Titres vus", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
@@ -202,7 +215,7 @@ fun StatsOverviewPanel(
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = StarGold
                 )
-                Text(text = "Note moyenne", style = MaterialTheme.typography.bodySmall, color = GrayText)
+                Text(text = "Note moyenne", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
@@ -210,7 +223,7 @@ fun StatsOverviewPanel(
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = CinemaTertiary
                 )
-                Text(text = "Revisionnages", style = MaterialTheme.typography.bodySmall, color = GrayText)
+                Text(text = "Revisionnages", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -232,7 +245,7 @@ fun TypeDistributionCard(
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -323,7 +336,7 @@ fun LegendItem(
         Spacer(modifier = Modifier.width(6.dp))
         Column {
             Text(text = label, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
-            Text(text = "$count ($percent%)", style = MaterialTheme.typography.bodySmall, color = GrayText, fontSize = 10.sp)
+            Text(text = "$count ($percent%)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
         }
     }
 }
@@ -364,7 +377,7 @@ fun MonthlyActivityCard(
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -416,7 +429,7 @@ fun MonthlyActivityCard(
                         Text(
                             text = month,
                             style = MaterialTheme.typography.bodySmall,
-                            color = GrayText,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 11.sp
                         )
                     }
@@ -446,7 +459,7 @@ fun ScoreDistributionCard(
 
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -514,7 +527,7 @@ fun ScoreDistributionCard(
 fun StreakCard(stats: ProfileStats, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         shape = RoundedCornerShape(12.dp)
     ) {
         Row(
@@ -529,7 +542,7 @@ fun StreakCard(stats: ProfileStats, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.primary
                 )
-                Text(text = "Streak en cours", style = MaterialTheme.typography.bodySmall, color = GrayText)
+                Text(text = "Streak en cours", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
@@ -537,7 +550,7 @@ fun StreakCard(stats: ProfileStats, modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = StarGold
                 )
-                Text(text = "Record de streak", style = MaterialTheme.typography.bodySmall, color = GrayText)
+                Text(text = "Record de streak", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -547,7 +560,7 @@ fun StreakCard(stats: ProfileStats, modifier: Modifier = Modifier) {
 fun MonthlyScoreCard(stats: ProfileStats, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -572,7 +585,7 @@ fun MonthlyScoreCard(stats: ProfileStats, modifier: Modifier = Modifier) {
                         Text(
                             text = label,
                             style = MaterialTheme.typography.bodySmall,
-                            color = GrayText,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 8.sp
                         )
                     }
@@ -587,7 +600,7 @@ fun TopGenresCard(stats: ProfileStats, modifier: Modifier = Modifier) {
     if (stats.topGenres.isEmpty()) return
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -622,7 +635,7 @@ fun TopDirectorsOrStudiosCard(stats: ProfileStats, modifier: Modifier = Modifier
     if (stats.topDirectorsOrStudios.isEmpty()) return
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -657,7 +670,7 @@ fun CommunityDeltaCard(stats: ProfileStats, modifier: Modifier = Modifier) {
     val delta = stats.communityScoreDelta ?: return
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -677,7 +690,7 @@ fun CommunityDeltaCard(stats: ProfileStats, modifier: Modifier = Modifier) {
             Text(
                 text = if (delta >= 0) "Tu notes plus généreusement" else "Tu es plus sévère que la communauté",
                 style = MaterialTheme.typography.bodySmall,
-                color = GrayText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
@@ -698,7 +711,7 @@ fun TotalRuntimeCard(stats: ProfileStats, modifier: Modifier = Modifier) {
     }.trim()
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -724,7 +737,7 @@ fun MostProductiveYearCard(stats: ProfileStats, modifier: Modifier = Modifier) {
     val year = stats.mostProductiveYear ?: return
     Card(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -744,7 +757,7 @@ fun MostProductiveYearCard(stats: ProfileStats, modifier: Modifier = Modifier) {
             Text(
                 text = "${year.second} visionnage${if (year.second > 1) "s" else ""}",
                 style = MaterialTheme.typography.bodySmall,
-                color = GrayText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )

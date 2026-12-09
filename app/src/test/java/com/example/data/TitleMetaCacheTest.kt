@@ -1,0 +1,109 @@
+package com.example.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * #154: title metadata used to be purged after 14 days and never reloaded, so the Profile
+ * stats ended up covering a fraction of the logged titles.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class TitleMetaCacheTest {
+
+    private lateinit var database: AppDatabase
+    private lateinit var repository: Repository
+
+    private val now = System.currentTimeMillis()
+    private val sixtyDaysAgo = now - 60L * 24 * 60 * 60 * 1000
+
+    @Before
+    fun setup() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        repository = Repository(
+            logDao = database.logDao(),
+            watchlistDao = database.watchlistDao(),
+            customListDao = database.customListDao(),
+            seasonProgressDao = database.seasonProgressDao(),
+            collectionCacheDao = database.collectionCacheDao(),
+            sagaSizeDao = database.sagaSizeDao(),
+            titleMetaCacheDao = database.titleMetaCacheDao(),
+            preferenceManager = PreferenceManager(context),
+            context = context
+        )
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    // IDs with an unknown prefix make getTitleDetail fail fast, without any network call:
+    // this simulates being offline / the API refusing the refresh.
+    private fun log(id: Int, titleId: String) = DbLogEntry(
+        id = id,
+        titleId = titleId,
+        titleType = "FILM",
+        titleName = "Titre $id",
+        titlePosterUrl = null,
+        dateVue = now,
+        note = 4f,
+        critique = "",
+        revisionnage = false,
+        spoiler = false
+    )
+
+    private fun meta(titleId: String, genres: String, cachedAt: Long) = DbTitleMetaCache(
+        titleId = titleId,
+        genres = genres,
+        studioOrDirector = "Réalisateur",
+        voteAverage = 7f,
+        runtime = 120,
+        cachedAt = cachedAt
+    )
+
+    @Test
+    fun loadingTheCacheNoLongerPurgesOldMetadata() = runTest {
+        val dao = database.titleMetaCacheDao()
+        dao.upsertAll(listOf(meta("offline_1", "Drame", sixtyDaysAgo), meta("offline_2", "Action", now)))
+
+        repository.loadTitleMetaCacheFromDb()
+
+        assertEquals(2, dao.getAllList().size)
+        val stats = repository.getProfileStats(listOf(log(1, "offline_1"), log(2, "offline_2")), emptyList())
+        assertEquals(2, stats.titlesWithMetadata)
+        assertEquals(2, stats.distinctTitles)
+        assertEquals(240, stats.totalRuntimeMinutes)
+        assertEquals(setOf("Drame", "Action"), stats.topGenres.map { it.first }.toSet())
+    }
+
+    @Test
+    fun staleMetadataIsStillServedWhenItsRefreshFails() = runTest {
+        val dao = database.titleMetaCacheDao()
+        dao.upsert(meta("offline_1", "Drame", sixtyDaysAgo))
+        val logs = listOf(log(1, "offline_1"), log(2, "offline_2"))
+
+        repository.enrichLogMetadata(logs)
+
+        val stats = repository.getProfileStats(logs, emptyList())
+        assertEquals(listOf("Drame" to 1), stats.topGenres)
+        assertEquals(1, stats.titlesWithMetadata)
+        assertEquals(2, stats.distinctTitles)
+        val kept = dao.getByTitleId("offline_1")
+        assertNotNull(kept)
+        assertEquals(sixtyDaysAgo, kept!!.cachedAt)
+    }
+}

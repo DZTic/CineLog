@@ -59,8 +59,6 @@ import com.example.ui.components.TitleCard
 import com.example.ui.components.TypeBadge
 import com.example.ui.components.ViewModeToggle
 import com.example.ui.components.groupBySaga
-import com.example.ui.theme.CinemaSurfaceVariant
-import com.example.ui.theme.GrayText
 import com.example.util.DateFormatter
 import java.util.Locale
 
@@ -162,7 +160,7 @@ fun WatchlistScreen(
                             Text(
                                 text = "${uiState.filteredCount} titre${if (uiState.filteredCount > 1) "s" else ""}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = GrayText
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 SortMenuButton(
@@ -208,7 +206,7 @@ fun WatchlistScreen(
                                         onClick = onRemove,
                                         label = { Text(label) },
                                         trailingIcon = {
-                                            Text("\u00d7", color = GrayText)
+                                            Text("\u00d7", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     )
                                 }
@@ -356,7 +354,7 @@ private fun WatchlistRow(
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() },
         shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Row(
             modifier = Modifier
@@ -388,7 +386,7 @@ private fun WatchlistRow(
                         Icon(
                             imageVector = Icons.Default.Movie,
                             contentDescription = null,
-                            tint = GrayText.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -407,7 +405,7 @@ private fun WatchlistRow(
                     Text(
                         text = "Ajouté le $formattedDate",
                         style = MaterialTheme.typography.bodySmall,
-                        color = GrayText
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
@@ -451,7 +449,7 @@ private fun SagaWatchlistRow(
             }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() },
         shape = RoundedCornerShape(8.dp),
-        colors = CardDefaults.cardColors(containerColor = CinemaSurfaceVariant)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Row(
             modifier = Modifier
@@ -483,7 +481,7 @@ private fun SagaWatchlistRow(
                         Icon(
                             imageVector = Icons.Default.Collections,
                             contentDescription = null,
-                            tint = GrayText.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -523,7 +521,7 @@ private fun SagaWatchlistRow(
                 Text(
                     text = "$count films de la saga à voir",
                     style = MaterialTheme.typography.bodySmall,
-                    color = GrayText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -546,7 +544,7 @@ private fun SortMenuButton(
             Icon(
                 imageVector = Icons.Default.SwapVert,
                 contentDescription = "Trier la watchlist",
-                tint = GrayText,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -598,7 +596,7 @@ private fun FilterMenuButton(
             Icon(
                 imageVector = Icons.Default.FilterList,
                 contentDescription = "Filtrer la watchlist",
-                tint = if (hasActive) MaterialTheme.colorScheme.primary else GrayText,
+                tint = if (hasActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -611,7 +609,7 @@ private fun FilterMenuButton(
             Text(
                 text = "Type",
                 style = MaterialTheme.typography.labelSmall,
-                color = GrayText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
             )
             DropdownMenuItem(
@@ -633,7 +631,7 @@ private fun FilterMenuButton(
             Text(
                 text = "Genre",
                 style = MaterialTheme.typography.labelSmall,
-                color = GrayText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
             )
             DropdownMenuItem(
@@ -653,7 +651,7 @@ private fun FilterMenuButton(
             Text(
                 text = "Ann\u00e9e",
                 style = MaterialTheme.typography.labelSmall,
-                color = GrayText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
             )
             DropdownMenuItem(

@@ -55,8 +55,6 @@ import com.example.data.TitleType
 import com.example.ui.theme.CinemaPrimary
 import com.example.ui.theme.CinemaSecondary
 import com.example.ui.theme.CinemaTertiary
-import com.example.ui.theme.GrayText
-import com.example.ui.theme.OnCinemaBackground
 import com.example.ui.theme.StarGold
 
 /**
@@ -283,7 +281,7 @@ fun TitleCard(
                         Icon(
                             imageVector = Icons.Default.Movie,
                             contentDescription = null,
-                            tint = GrayText.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             modifier = Modifier.size(48.dp)
                         )
                     }
@@ -352,7 +350,7 @@ fun TitleCard(
                 Text(
                     text = title.year,
                     style = MaterialTheme.typography.bodySmall,
-                    color = GrayText
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (title.voteAverage > 0f) {
                     Spacer(modifier = Modifier.width(6.dp))
@@ -366,7 +364,7 @@ fun TitleCard(
                     Text(
                         text = String.format("%.1f", title.voteAverage),
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                        color = OnCinemaBackground
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -442,7 +440,7 @@ fun SagaCard(
                         Icon(
                             imageVector = Icons.Default.Collections,
                             contentDescription = null,
-                            tint = GrayText.copy(alpha = 0.5f),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             modifier = Modifier.size(48.dp)
                         )
                     }
@@ -496,7 +494,7 @@ fun SagaCard(
             Text(
                 text = if (filmCount > 1) "$filmCount films" else "$filmCount film",
                 style = MaterialTheme.typography.bodySmall,
-                color = GrayText
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -548,7 +546,7 @@ fun EmptyState(
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = GrayText,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             if (action != null) {

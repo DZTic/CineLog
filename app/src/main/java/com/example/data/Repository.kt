@@ -100,7 +100,11 @@ data class ProfileStats(
     val topGenres: List<Pair<String, Int>> = emptyList(),
     val topDirectorsOrStudios: List<Pair<String, Int>> = emptyList(),
     val communityScoreDelta: Float? = null,
-    val totalRuntimeMinutes: Int = 0
+    val totalRuntimeMinutes: Int = 0,
+    /** Distinct logged titles whose metadata (genres, runtime…) is known (#154). */
+    val titlesWithMetadata: Int = 0,
+    /** Distinct logged titles; metadata-based stats cover [titlesWithMetadata] of them. */
+    val distinctTitles: Int = 0
 )
 
 // Informations enrichies recuperées depuis la fiche détaillée d'un titre
@@ -231,6 +235,13 @@ class Repository(
 
     companion object {
         const val CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000L // 14 jours
+        /**
+         * Stale title metadata refreshed per [enrichLogMetadata] call. Stale entries keep
+         * being used meanwhile (stale-while-revalidate), so this only spreads the network load.
+         */
+        const val STALE_META_REFRESH_BATCH = 10
+        /** SQLite bind-variable limit on older Android versions (IN (...) queries). */
+        private const val SQLITE_MAX_VARIABLES = 900
         const val FAILED_RETRY_COOLDOWN_MS = 5 * 60 * 1000L // 5 minutes
         private const val JIKAN_MIN_REQUEST_INTERVAL_MS = 350L
         private const val JIKAN_FAILURE_COOLDOWN_MS = 60_000L
@@ -1017,10 +1028,13 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
     suspend fun loadTitleMetaCacheFromDb() = withContext(Dispatchers.IO) {
         if (titleMetaCacheDao == null) return@withContext
         val now = System.currentTimeMillis()
+        // Title metadata (genres, runtime, director) is near-immutable and is what the Profile
+        // stats are built from: never purge it by age, refresh it instead (#154).
         try {
-            titleMetaCacheDao.deleteExpired(now - CACHE_TTL_MS)
             collectionCacheDao.deleteExpired(now - CACHE_TTL_MS)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+        }
         val cached = titleMetaCacheDao.getAllList()
         cached.forEach { item ->
             titleMetaCache[item.titleId] = item.toTitleMeta()
@@ -1033,18 +1047,20 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
         val uniqueTitles = logs.map { it.titleId }.distinct()
         val now = System.currentTimeMillis()
 
+        val stale = mutableListOf<String>()
         if (titleMetaCacheDao != null) {
-            val dbCached = titleMetaCacheDao.getByTitleIds(uniqueTitles)
+            val dbCached = uniqueTitles.chunked(SQLITE_MAX_VARIABLES).flatMap { titleMetaCacheDao.getByTitleIds(it) }
             dbCached.forEach { item ->
-                if (item.cachedAt == 0L || (now - item.cachedAt) <= CACHE_TTL_MS) {
-                    titleMetaCache[item.titleId] = item.toTitleMeta()
-                }
+                // Stale entries are still served (stale-while-revalidate, #154).
+                titleMetaCache[item.titleId] = item.toTitleMeta()
+                if (item.cachedAt != 0L && (now - item.cachedAt) > CACHE_TTL_MS) stale += item.titleId
             }
         }
 
+        fun canRetry(titleId: String) = (now - (failedFetchCache[titleId] ?: 0L)) > FAILED_RETRY_COOLDOWN_MS
         val missing = uniqueTitles.filter { titleId ->
-            !titleMetaCache.containsKey(titleId) && (now - (failedFetchCache[titleId] ?: 0L)) > FAILED_RETRY_COOLDOWN_MS
-        }
+            !titleMetaCache.containsKey(titleId) && canRetry(titleId)
+        } + stale.filter(::canRetry).take(STALE_META_REFRESH_BATCH)
         if (missing.isEmpty()) return@coroutineScope
 
         val (animeTitles, nonAnimeTitles) = missing.partition { it.startsWith("anime_") }
@@ -1113,6 +1129,8 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
 
         // Récupération des métadonnées disponibles (titres déjà chargés)
         val enriched = logs.mapNotNull { log -> titleMetaCache[log.titleId]?.let { log to it } }
+        val distinctTitles = logs.mapTo(HashSet()) { it.titleId }
+        val titlesWithMetadata = distinctTitles.count { titleMetaCache.containsKey(it) }
 
         // Top genres (sur les titres enrichis)
         val topGenres = enriched
@@ -1173,7 +1191,9 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
             topGenres = topGenres,
             topDirectorsOrStudios = topDirectorsOrStudios,
             communityScoreDelta = communityScoreDelta,
-            totalRuntimeMinutes = totalRuntimeMinutes
+            totalRuntimeMinutes = totalRuntimeMinutes,
+            titlesWithMetadata = titlesWithMetadata,
+            distinctTitles = distinctTitles.size
         )
     }
 

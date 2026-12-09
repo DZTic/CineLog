@@ -19,7 +19,7 @@ enum class AppThemeMode(val displayName: String) {
 
 private val LightColorScheme = lightColorScheme(
     primary = CinemaPrimary,
-    onPrimary = Color.White,
+    onPrimary = Color.Black, // white on the bright green is ~2:1 (#151)
     secondary = CinemaSecondary,
     onSecondary = Color.Black,
     tertiary = CinemaTertiary,
