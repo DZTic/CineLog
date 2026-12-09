@@ -94,6 +94,10 @@ class ListsReorderTest {
                 ListsScreen(viewModel = ListsViewModel(repository), onTitleClick = {})
             }
         }
+        // Lists come from a Room flow: wait for the first emission before clicking.
+        composeTestRule.waitUntil(5_000) {
+            composeTestRule.onAllNodes(androidx.compose.ui.test.hasText("Ma liste")).fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithText("Ma liste").performClick()
         composeTestRule.waitUntil(5_000) {
             composeTestRule.onAllNodesWithTagExists("drag_handle_")

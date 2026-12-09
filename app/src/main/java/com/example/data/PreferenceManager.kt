@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
@@ -26,6 +29,8 @@ class PreferenceManager(context: Context) {
         val KEY_WATCHLIST_GENRE_FILTER = stringPreferencesKey("watchlist_genre_filter")
         val KEY_WATCHLIST_YEAR_FILTER = stringPreferencesKey("watchlist_year_filter")
         val KEY_HAS_DISMISSED_ONBOARDING = booleanPreferencesKey("has_dismissed_onboarding")
+        /** Version of the title_meta_cache content; bumped when its mapping changes (#141). */
+        val KEY_TITLE_META_VERSION = intPreferencesKey("title_meta_version")
         val KEY_SEARCH_HISTORY = stringPreferencesKey("search_history")
         val KEY_PINNED_SEARCHES = stringPreferencesKey("pinned_searches")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
@@ -42,80 +47,134 @@ class PreferenceManager(context: Context) {
             }
         }
 
-    val tmdbApiKeyFlow: Flow<String> = preferencesFlow.map { prefs ->
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Last preferences read from DataStore, null until the first read completes. Started as soon
+     * as this (application-wide) instance is created, so the synchronous getters below never
+     * block the main thread (#140).
+     */
+    private val snapshot: StateFlow<Preferences?> =
+        preferencesFlow.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** True once DataStore has been read at least once. */
+    val isLoaded: Boolean get() = snapshot.value != null
+
+    /** Suspends until DataStore has been read at least once. */
+    suspend fun awaitLoaded() {
+        snapshot.first { it != null }
+    }
+
+    private fun currentPreferences(): Preferences = snapshot.value ?: emptyPreferences()
+
+    private fun readTmdbApiKey(prefs: Preferences): String = run {
         prefs[KEY_TMDB_API_KEY] ?: ""
-    }.distinctUntilChanged()
+    }
 
-    val hasDismissedOnboardingFlow: Flow<Boolean> = preferencesFlow.map { prefs ->
+    val tmdbApiKeyFlow: Flow<String> = preferencesFlow.map { readTmdbApiKey(it) }.distinctUntilChanged()
+
+    private fun readHasDismissedOnboarding(prefs: Preferences): Boolean = run {
         prefs[KEY_HAS_DISMISSED_ONBOARDING] ?: false
-    }.distinctUntilChanged()
+    }
 
-    val themeModeFlow: Flow<String> = preferencesFlow.map { prefs ->
+    val hasDismissedOnboardingFlow: Flow<Boolean> = preferencesFlow.map { readHasDismissedOnboarding(it) }.distinctUntilChanged()
+
+    private fun readThemeMode(prefs: Preferences): String = run {
         prefs[KEY_THEME_MODE] ?: "DARK"
-    }.distinctUntilChanged()
+    }
 
-    val dynamicColorFlow: Flow<Boolean> = preferencesFlow.map { prefs ->
+    val themeModeFlow: Flow<String> = preferencesFlow.map { readThemeMode(it) }.distinctUntilChanged()
+
+    private fun readDynamicColor(prefs: Preferences): Boolean = run {
         prefs[KEY_DYNAMIC_COLOR] ?: false
-    }.distinctUntilChanged()
+    }
 
-    val appLanguageFlow: Flow<String> = preferencesFlow.map { prefs ->
+    val dynamicColorFlow: Flow<Boolean> = preferencesFlow.map { readDynamicColor(it) }.distinctUntilChanged()
+
+    private fun readAppLanguage(prefs: Preferences): String = run {
         prefs[KEY_APP_LANGUAGE] ?: "system"
-    }.distinctUntilChanged()
+    }
 
-    val homeViewModeFlow: Flow<String> = preferencesFlow.map { prefs ->
+    val appLanguageFlow: Flow<String> = preferencesFlow.map { readAppLanguage(it) }.distinctUntilChanged()
+
+    private fun readHomeViewMode(prefs: Preferences): String = run {
         prefs[KEY_HOME_VIEW_MODE] ?: "LIST"
-    }.distinctUntilChanged()
+    }
 
-    val homeCollapsedCategoriesFlow: Flow<Set<String>> = preferencesFlow.map { prefs ->
+    val homeViewModeFlow: Flow<String> = preferencesFlow.map { readHomeViewMode(it) }.distinctUntilChanged()
+
+    private fun readHomeCollapsedCategories(prefs: Preferences): Set<String> = run {
         prefs[KEY_HOME_COLLAPSED_CATEGORIES] ?: emptySet()
-    }.distinctUntilChanged()
+    }
 
-    val watchlistViewModeFlow: Flow<String> = preferencesFlow.map { prefs ->
+    val homeCollapsedCategoriesFlow: Flow<Set<String>> = preferencesFlow.map { readHomeCollapsedCategories(it) }.distinctUntilChanged()
+
+    private fun readWatchlistViewMode(prefs: Preferences): String = run {
         prefs[KEY_WATCHLIST_VIEW_MODE] ?: "GRID"
-    }.distinctUntilChanged()
+    }
 
-    val watchlistCollapsedCategoriesFlow: Flow<Set<String>> = preferencesFlow.map { prefs ->
+    val watchlistViewModeFlow: Flow<String> = preferencesFlow.map { readWatchlistViewMode(it) }.distinctUntilChanged()
+
+    private fun readWatchlistCollapsedCategories(prefs: Preferences): Set<String> = run {
         prefs[KEY_WATCHLIST_COLLAPSED_CATEGORIES] ?: emptySet()
-    }.distinctUntilChanged()
+    }
 
-    val watchlistSortFlow: Flow<String> = preferencesFlow.map { prefs ->
+    val watchlistCollapsedCategoriesFlow: Flow<Set<String>> = preferencesFlow.map { readWatchlistCollapsedCategories(it) }.distinctUntilChanged()
+
+    private fun readWatchlistSort(prefs: Preferences): String = run {
         prefs[KEY_WATCHLIST_SORT] ?: "DATE_ADDED"
-    }.distinctUntilChanged()
+    }
 
-    val watchlistTypeFilterFlow: Flow<String> = preferencesFlow.map { prefs ->
+    val watchlistSortFlow: Flow<String> = preferencesFlow.map { readWatchlistSort(it) }.distinctUntilChanged()
+
+    private fun readWatchlistTypeFilter(prefs: Preferences): String = run {
         prefs[KEY_WATCHLIST_TYPE_FILTER] ?: ""
-    }.distinctUntilChanged()
+    }
 
-    val watchlistGenreFilterFlow: Flow<String> = preferencesFlow.map { prefs ->
+    val watchlistTypeFilterFlow: Flow<String> = preferencesFlow.map { readWatchlistTypeFilter(it) }.distinctUntilChanged()
+
+    private fun readWatchlistGenreFilter(prefs: Preferences): String = run {
         prefs[KEY_WATCHLIST_GENRE_FILTER] ?: ""
-    }.distinctUntilChanged()
+    }
 
-    val watchlistYearFilterFlow: Flow<String> = preferencesFlow.map { prefs ->
+    val watchlistGenreFilterFlow: Flow<String> = preferencesFlow.map { readWatchlistGenreFilter(it) }.distinctUntilChanged()
+
+    private fun readWatchlistYearFilter(prefs: Preferences): String = run {
         prefs[KEY_WATCHLIST_YEAR_FILTER] ?: ""
-    }.distinctUntilChanged()
+    }
 
-    val searchHistoryFlow: Flow<List<String>> = preferencesFlow.map { prefs ->
+    val watchlistYearFilterFlow: Flow<String> = preferencesFlow.map { readWatchlistYearFilter(it) }.distinctUntilChanged()
+
+    private fun readSearchHistory(prefs: Preferences): List<String> = run {
         val raw = prefs[KEY_SEARCH_HISTORY] ?: ""
         if (raw.isBlank()) emptyList()
         else runCatching {
             val array = JSONArray(raw)
             List(array.length()) { array.getString(it) }
         }.getOrDefault(emptyList())
-    }.distinctUntilChanged()
+    }
 
-    val pinnedSearchesFlow: Flow<List<String>> = preferencesFlow.map { prefs ->
+    val searchHistoryFlow: Flow<List<String>> = preferencesFlow.map { readSearchHistory(it) }.distinctUntilChanged()
+
+    private fun readPinnedSearches(prefs: Preferences): List<String> = run {
         val raw = prefs[KEY_PINNED_SEARCHES] ?: ""
         if (raw.isBlank()) emptyList()
         else runCatching {
             val array = JSONArray(raw)
             List(array.length()) { array.getString(it) }
         }.getOrDefault(emptyList())
-    }.distinctUntilChanged()
+    }
+
+    val pinnedSearchesFlow: Flow<List<String>> = preferencesFlow.map { readPinnedSearches(it) }.distinctUntilChanged()
 
     // Suspend getters for non-blocking asynchronous reads
     suspend fun getTmdbApiKeyAsync(): String = tmdbApiKeyFlow.first()
     suspend fun hasDismissedOnboardingAsync(): Boolean = hasDismissedOnboardingFlow.first()
     suspend fun getThemeModeAsync(): String = themeModeFlow.first()
+    suspend fun getTitleMetaVersion(): Int = preferencesFlow.map { it[KEY_TITLE_META_VERSION] ?: 0 }.first()
+    suspend fun updateTitleMetaVersion(version: Int) {
+        dataStore.edit { prefs -> prefs[KEY_TITLE_META_VERSION] = version }
+    }
     suspend fun isDynamicColorEnabledAsync(): Boolean = dynamicColorFlow.first()
     suspend fun getAppLanguageAsync(): String = appLanguageFlow.first()
     suspend fun getHomeViewModeAsync(): String = homeViewModeFlow.first()
@@ -129,51 +188,38 @@ class PreferenceManager(context: Context) {
     suspend fun getSearchHistoryAsync(): List<String> = searchHistoryFlow.first()
     suspend fun getPinnedSearchesAsync(): List<String> = pinnedSearchesFlow.first()
 
-    // Deprecated synchronous getters (using runBlocking)
-    @Deprecated("Utiliser tmdbApiKeyFlow ou getTmdbApiKeyAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("tmdbApiKeyFlow.first()"))
-    fun getTmdbApiKey(): String = runBlocking { tmdbApiKeyFlow.first() }
+    // Non-blocking current values (#140): read from the snapshot loaded in the background, or
+    // the default while DataStore has not been read yet. ViewModels created before the first
+    // read call awaitLoaded() and read again.
+    fun getTmdbApiKey(): String = readTmdbApiKey(currentPreferences())
 
-    @Deprecated("Utiliser hasDismissedOnboardingFlow ou hasDismissedOnboardingAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("hasDismissedOnboardingFlow.first()"))
-    fun hasDismissedOnboarding(): Boolean = runBlocking { hasDismissedOnboardingFlow.first() }
+    fun hasDismissedOnboarding(): Boolean = readHasDismissedOnboarding(currentPreferences())
 
-    @Deprecated("Utiliser themeModeFlow ou getThemeModeAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("themeModeFlow.first()"))
-    fun getThemeMode(): String = runBlocking { themeModeFlow.first() }
+    fun getThemeMode(): String = readThemeMode(currentPreferences())
 
-    @Deprecated("Utiliser dynamicColorFlow ou isDynamicColorEnabledAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("dynamicColorFlow.first()"))
-    fun isDynamicColorEnabled(): Boolean = runBlocking { dynamicColorFlow.first() }
+    fun isDynamicColorEnabled(): Boolean = readDynamicColor(currentPreferences())
 
-    @Deprecated("Utiliser appLanguageFlow ou getAppLanguageAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("appLanguageFlow.first()"))
-    fun getAppLanguage(): String = runBlocking { appLanguageFlow.first() }
+    fun getAppLanguage(): String = readAppLanguage(currentPreferences())
 
-    @Deprecated("Utiliser homeViewModeFlow ou getHomeViewModeAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("homeViewModeFlow.first()"))
-    fun getHomeViewMode(): String = runBlocking { homeViewModeFlow.first() }
+    fun getHomeViewMode(): String = readHomeViewMode(currentPreferences())
 
-    @Deprecated("Utiliser homeCollapsedCategoriesFlow ou getHomeCollapsedCategoriesAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("homeCollapsedCategoriesFlow.first()"))
-    fun getHomeCollapsedCategories(): Set<String> = runBlocking { homeCollapsedCategoriesFlow.first() }
+    fun getHomeCollapsedCategories(): Set<String> = readHomeCollapsedCategories(currentPreferences())
 
-    @Deprecated("Utiliser watchlistViewModeFlow ou getWatchlistViewModeAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("watchlistViewModeFlow.first()"))
-    fun getWatchlistViewMode(): String = runBlocking { watchlistViewModeFlow.first() }
+    fun getWatchlistViewMode(): String = readWatchlistViewMode(currentPreferences())
 
-    @Deprecated("Utiliser watchlistCollapsedCategoriesFlow ou getWatchlistCollapsedCategoriesAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("watchlistCollapsedCategoriesFlow.first()"))
-    fun getWatchlistCollapsedCategories(): Set<String> = runBlocking { watchlistCollapsedCategoriesFlow.first() }
+    fun getWatchlistCollapsedCategories(): Set<String> = readWatchlistCollapsedCategories(currentPreferences())
 
-    @Deprecated("Utiliser watchlistSortFlow ou getWatchlistSortAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("watchlistSortFlow.first()"))
-    fun getWatchlistSort(): String = runBlocking { watchlistSortFlow.first() }
+    fun getWatchlistSort(): String = readWatchlistSort(currentPreferences())
 
-    @Deprecated("Utiliser watchlistTypeFilterFlow ou getWatchlistTypeFilterAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("watchlistTypeFilterFlow.first()"))
-    fun getWatchlistTypeFilter(): String = runBlocking { watchlistTypeFilterFlow.first() }
+    fun getWatchlistTypeFilter(): String = readWatchlistTypeFilter(currentPreferences())
 
-    @Deprecated("Utiliser watchlistGenreFilterFlow ou getWatchlistGenreFilterAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("watchlistGenreFilterFlow.first()"))
-    fun getWatchlistGenreFilter(): String = runBlocking { watchlistGenreFilterFlow.first() }
+    fun getWatchlistGenreFilter(): String = readWatchlistGenreFilter(currentPreferences())
 
-    @Deprecated("Utiliser watchlistYearFilterFlow ou getWatchlistYearFilterAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("watchlistYearFilterFlow.first()"))
-    fun getWatchlistYearFilter(): String = runBlocking { watchlistYearFilterFlow.first() }
+    fun getWatchlistYearFilter(): String = readWatchlistYearFilter(currentPreferences())
 
-    @Deprecated("Utiliser searchHistoryFlow ou getSearchHistoryAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("searchHistoryFlow.first()"))
-    fun getSearchHistory(): List<String> = runBlocking { searchHistoryFlow.first() }
+    fun getSearchHistory(): List<String> = readSearchHistory(currentPreferences())
 
-    @Deprecated("Utiliser pinnedSearchesFlow ou getPinnedSearchesAsync() pour éviter de bloquer le Main Thread.", ReplaceWith("pinnedSearchesFlow.first()"))
-    fun getPinnedSearches(): List<String> = runBlocking { pinnedSearchesFlow.first() }
+    fun getPinnedSearches(): List<String> = readPinnedSearches(currentPreferences())
 
     // Suspend setters
     suspend fun updateTmdbApiKey(key: String) {

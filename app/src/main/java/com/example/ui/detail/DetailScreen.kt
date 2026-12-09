@@ -209,7 +209,23 @@ fun DetailScreen(
                                 )
                                 if (!title.studioOrDirector.isNullOrBlank()) {
                                     Text(
-                                        text = if (title.type == TitleType.ANIME) "Studio : ${title.studioOrDirector}" else "Réalisation/Casting : ${title.studioOrDirector}",
+                                        text = stringResource(
+                                            when (title.type) {
+                                                TitleType.ANIME -> R.string.detail_studio
+                                                TitleType.SERIE -> R.string.detail_creator
+                                                TitleType.FILM -> R.string.detail_director
+                                            },
+                                            title.studioOrDirector
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (title.cast.isNotEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.detail_cast, title.cast.joinToString()),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,

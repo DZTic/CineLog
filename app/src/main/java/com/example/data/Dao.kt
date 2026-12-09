@@ -183,7 +183,11 @@ interface TitleMetaCacheDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(entries: List<DbTitleMetaCache>)
 
-    @Query("DELETE FROM title_meta_cache WHERE cachedAt < :threshold")
-    suspend fun deleteExpired(threshold: Long)
+    /**
+     * TMDB entries cached before #141 hold the first three actors as "director": drop that value
+     * and mark them stale so they are refreshed, while genres/runtime keep feeding the stats.
+     */
+    @Query("UPDATE title_meta_cache SET studioOrDirector = NULL, cachedAt = 1 WHERE titleId LIKE 'movie_%' OR titleId LIKE 'tv_%'")
+    suspend fun invalidateTmdbDirectors()
 }
 

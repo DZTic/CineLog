@@ -70,4 +70,9 @@
     <string name="error_unauthorized">The service refused access. Check the API key in Settings.</string>
     <string name="error_server">The service is not responding. Try again later.</string>
     <string name="error_generic">Something went wrong while loading.</string>
+    <string name="detail_director">Directed by: %1$s</string>
+    <string name="detail_creator">Created by: %1$s</string>
+    <string name="detail_studio">Studio: %1$s</string>
+    <string name="detail_cast">Starring: %1$s</string>
+    <string name="profile_top_directors">Top directors / creators / studios</string>
 </resources>
