@@ -2,7 +2,7 @@ package com.example
 
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -79,7 +79,8 @@ import org.koin.androidx.compose.koinViewModel
 private val LightNavigationScrim = AndroidColor.argb(0xe6, 0xFF, 0xFF, 0xFF)
 private val DarkNavigationScrim = AndroidColor.argb(0x80, 0x1b, 0x1b, 0x1b)
 
-class MainActivity : ComponentActivity() {
+// AppCompatActivity: needed to apply the in-app language on Android 12 and older (#152).
+class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

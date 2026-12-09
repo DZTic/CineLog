@@ -133,7 +133,7 @@ class WatchlistViewModel(
     }
 
     init {
-    // Created before DataStore's first read: the getters returned defaults, read again (#140).
+        // Created before DataStore's first read: the getters returned defaults, read again (#140).
         if (!preferenceManager.isLoaded) viewModelScope.launch {
             preferenceManager.awaitLoaded()
             _watchlistViewMode.value = runCatching { CollectionViewMode.valueOf(preferenceManager.getWatchlistViewMode()) }

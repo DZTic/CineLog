@@ -6,6 +6,7 @@ import com.example.data.ImportSummary
 import com.example.data.PreferenceManager
 import com.example.data.Repository
 import com.example.ui.theme.AppThemeMode
+import com.example.util.LocaleHelper
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -75,16 +76,17 @@ class SettingsViewModel(
         }
     }
 
-    private val _appLanguage = MutableStateFlow(preferenceManager.getAppLanguage())
+    // The applied language comes from AppCompat, which also reflects a choice made in the
+    // system's per-app language settings (#152).
+    private val _appLanguage = MutableStateFlow(LocaleHelper.currentLanguage())
     val appLanguage: StateFlow<String> = _appLanguage.asStateFlow()
 
     init {
-    // Created before DataStore's first read: the getters returned defaults, read again (#140).
+        // Created before DataStore's first read: the getters returned defaults, read again (#140).
         // (Theme mode and dynamic colour already follow their flows, see #150.)
         if (!preferenceManager.isLoaded) viewModelScope.launch {
             preferenceManager.awaitLoaded()
             _tmdbApiKey.value = preferenceManager.getTmdbApiKey()
-            _appLanguage.value = preferenceManager.getAppLanguage()
         }
     }
 
@@ -105,6 +107,7 @@ class SettingsViewModel(
 
     fun setAppLanguage(languageCode: String): Job {
         _appLanguage.value = languageCode
+        LocaleHelper.applyLanguage(languageCode)
         return viewModelScope.launch(ioDispatcher) { preferenceManager.updateAppLanguage(languageCode) }
     }
 

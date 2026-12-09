@@ -1,38 +1,33 @@
 package com.example.util
 
-import android.app.LocaleManager
-import android.content.Context
-import android.content.res.Configuration
-import android.os.Build
-import android.os.LocaleList
-import java.util.Locale
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 
+/**
+ * Per-app language, through AppCompat (#152): on Android 13+ it uses the system's per-app
+ * language (also shown in the system's "App languages" settings); on older versions AppCompat
+ * stores the choice (autoStoreLocales in the manifest), applies it at every start and
+ * recreates the open activities when it changes.
+ */
 object LocaleHelper {
     const val LANG_SYSTEM = "system"
     const val LANG_FR = "fr"
     const val LANG_EN = "en"
 
-    fun applyLanguage(context: Context, languageCode: String): Context {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val localeManager = context.getSystemService(Context.LOCALE_SERVICE) as? LocaleManager
-            if (localeManager != null) {
-                if (languageCode == LANG_SYSTEM || languageCode.isBlank()) {
-                    localeManager.applicationLocales = LocaleList.getEmptyLocaleList()
-                } else {
-                    localeManager.applicationLocales = LocaleList(Locale.forLanguageTag(languageCode))
-                }
-            }
+    fun applyLanguage(languageCode: String) {
+        val locales = if (languageCode == LANG_SYSTEM || languageCode.isBlank()) {
+            LocaleListCompat.getEmptyLocaleList()
+        } else {
+            LocaleListCompat.forLanguageTags(languageCode)
         }
-
-        if (languageCode == LANG_SYSTEM || languageCode.isBlank()) {
-            return context
-        }
-
-        val locale = Locale(languageCode)
-        Locale.setDefault(locale)
-
-        val config = Configuration(context.resources.configuration)
-        config.setLocale(locale)
-        return context.createConfigurationContext(config)
+        AppCompatDelegate.setApplicationLocales(locales)
     }
+
+    /** The language chosen in the app (or in the system's per-app settings), [LANG_SYSTEM] if none. */
+    fun currentLanguage(): String =
+        when (AppCompatDelegate.getApplicationLocales()[0]?.language) {
+            LANG_FR -> LANG_FR
+            LANG_EN -> LANG_EN
+            else -> LANG_SYSTEM
+        }
 }

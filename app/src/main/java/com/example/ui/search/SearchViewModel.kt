@@ -41,7 +41,7 @@ class SearchViewModel(
     val tmdbApiKey: StateFlow<String> = _tmdbApiKey.asStateFlow()
 
     init {
-    // Created before DataStore's first read: the getters returned defaults, read again (#140).
+        // Created before DataStore's first read: the getters returned defaults, read again (#140).
         if (!preferenceManager.isLoaded) viewModelScope.launch {
             preferenceManager.awaitLoaded()
             _searchHistory.value = preferenceManager.getSearchHistory()

@@ -64,6 +64,10 @@ android {
     compose = true
     buildConfig = true
   }
+  // Lists the app's languages for the system's per-app language settings (Android 13+), #152.
+  androidResources { generateLocaleConfig = true }
+  // The in-app language selector needs every language in the installed APKs, even from Play.
+  bundle { language { enableSplit = false } }
   testOptions {
     unitTests {
       isIncludeAndroidResources = true
@@ -118,6 +122,8 @@ dependencies {
   implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
+  // Per-app language on every Android version (#152).
+  implementation(libs.androidx.appcompat)
   // implementation(libs.androidx.camera.camera2)
   // implementation(libs.androidx.camera.core)
   // implementation(libs.androidx.camera.lifecycle)

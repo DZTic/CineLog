@@ -73,7 +73,7 @@ class HomeViewModel(
     val hasDismissedOnboarding: StateFlow<Boolean> = _hasDismissedOnboarding.asStateFlow()
 
     init {
-    // Created before DataStore's first read: the getters returned defaults, read again (#140).
+        // Created before DataStore's first read: the getters returned defaults, read again (#140).
         if (!preferenceManager.isLoaded) viewModelScope.launch {
             preferenceManager.awaitLoaded()
             _homeViewMode.value = runCatching { CollectionViewMode.valueOf(preferenceManager.getHomeViewMode()) }
