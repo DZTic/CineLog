@@ -69,6 +69,41 @@ class SettingsViewModelTest {
         assertEquals("SYSTEM", preferenceManager.getThemeModeAsync())
     }
 
+    /**
+     * #150: the Activity's instance drives the theme, the Settings screen has its own. A change
+     * made through one must reach the other without restarting the app.
+     */
+    @Test
+    fun themeChangeInOneInstanceReachesAnother() = runTest(testDispatcher) {
+        val activityInstance = SettingsViewModel(preferenceManager, ioDispatcher = testDispatcher)
+        advanceUntilIdle()
+        assertEquals(AppThemeMode.DARK, activityInstance.themeMode.value)
+        assertFalse(activityInstance.dynamicColor.value)
+
+        viewModel.setThemeMode(AppThemeMode.LIGHT).join()
+        viewModel.setDynamicColor(true).join()
+
+        awaitCondition { activityInstance.themeMode.value == AppThemeMode.LIGHT && activityInstance.dynamicColor.value }
+        assertEquals(AppThemeMode.LIGHT, activityInstance.themeMode.value)
+        assertTrue(activityInstance.dynamicColor.value)
+    }
+
+    @Test
+    fun parseThemeMode_fallsBackToDarkOnUnknownValue() {
+        assertEquals(AppThemeMode.LIGHT, SettingsViewModel.parseThemeMode(" light "))
+        assertEquals(AppThemeMode.DARK, SettingsViewModel.parseThemeMode("bogus"))
+    }
+
+    /** DataStore emits from its own thread: pump the test dispatcher until [condition] holds. */
+    private fun kotlinx.coroutines.test.TestScope.awaitCondition(condition: () -> Boolean) {
+        repeat(100) {
+            testScheduler.advanceUntilIdle()
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        testScheduler.advanceUntilIdle()
+    }
+
     @Test
     fun testDynamicColorPersistence() = runTest(testDispatcher) {
         assertFalse(viewModel.dynamicColor.value)
