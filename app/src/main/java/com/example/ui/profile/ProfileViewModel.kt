@@ -3,6 +3,7 @@ package com.example.ui.profile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -15,6 +16,13 @@ class ProfileViewModel(
     init {
         viewModelScope.launch {
             repository.loadTitleMetaCacheFromDb()
+            // Stats are built from title metadata: fetch what is missing (and refresh a few stale
+            // entries) on every visit instead of waiting for a manual pull-to-refresh (#154).
+            try {
+                repository.enrichLogMetadata(repository.allLogs.first())
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+            }
         }
     }
     val allLogs: StateFlow<List<DbLogEntry>> = repository.allLogs

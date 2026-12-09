@@ -19,9 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.DbLogEntry
 import com.example.data.ProfileStats
 import com.example.data.TitleType
@@ -144,6 +147,18 @@ fun ProfileScreen(
                         // Nouvelles statistiques issue #29
                         StreakCard(stats = stats)
                         MonthlyScoreCard(stats = stats)
+                        if (stats.titlesWithMetadata < stats.distinctTitles) {
+                            Text(
+                                text = stringResource(
+                                    R.string.profile_metadata_coverage,
+                                    stats.titlesWithMetadata,
+                                    stats.distinctTitles
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("profile_metadata_coverage")
+                            )
+                        }
                         TopGenresCard(stats = stats)
                         TopDirectorsOrStudiosCard(stats = stats)
                         CommunityDeltaCard(stats = stats)

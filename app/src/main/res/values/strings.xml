@@ -61,4 +61,5 @@
     <string name="backup_import_skipped">%1$d ligne(s) invalide(s) ignorée(s).</string>
     <string name="backup_import_error">Erreur d\'import : %1$s</string>
     <string name="backup_import_too_large">Fichier trop volumineux pour être une sauvegarde CinéLog.</string>
+    <string name="profile_metadata_coverage">Genres, réalisateurs et durée calculés sur %1$d / %2$d titres (chargement en cours ou hors ligne).</string>
 </resources>
