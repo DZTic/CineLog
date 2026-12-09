@@ -132,7 +132,9 @@ data class CineTitle(
     val collectionId: Int? = null,   // TMDB "saga" this movie belongs to, if any
     val collectionName: String? = null,
     val collectionPosterUrl: String? = null, // official saga poster, distinct from this movie's own poster
-    val runtime: Int? = null
+    val runtime: Int? = null,
+    /** First billed actors, shown on the detail screen (kept apart from the director, #141). */
+    val cast: List<String> = emptyList()
 )
 
 /** One network source of titles, tried in order by [firstAvailableTitles]. */
@@ -288,7 +290,9 @@ class Repository(
          * Stale title metadata refreshed per [enrichLogMetadata] call. Stale entries keep
          * being used meanwhile (stale-while-revalidate), so this only spreads the network load.
          */
-        const val STALE_META_REFRESH_BATCH = 10
+        const val STALE_META_REFRESH_BATCH = 30
+        /** Bump when the content mapped into title_meta_cache changes (2: real directors, #141). */
+        const val TITLE_META_VERSION = 2
         /** SQLite bind-variable limit on older Android versions (IN (...) queries). */
         private const val SQLITE_MAX_VARIABLES = 900
         const val FAILED_RETRY_COOLDOWN_MS = 5 * 60 * 1000L // 5 minutes
@@ -908,7 +912,6 @@ class Repository(
     private fun TmdbMovieDetail.toCineTitle(): CineTitle {
         val y = releaseDate?.take(4) ?: "N/A"
         val poster = if (posterPath != null) "https://image.tmdb.org/t/p/w500$posterPath" else null
-        val director = credits?.cast?.take(3)?.joinToString { it.name } ?: "N/A"
         return CineTitle(
             id = "movie_$id",
             type = TitleType.FILM,
@@ -918,7 +921,9 @@ class Repository(
             synopsis = overview ?: "",
             genres = genres?.mapNotNull { it?.name } ?: emptyList(),
             voteAverage = (voteAverage ?: 0f) / 2f,
-            studioOrDirector = director,
+            // Director(s) from the crew, not the first actors (#141).
+            studioOrDirector = credits?.crew.directorNames(),
+            cast = credits?.cast.topCastNames(),
             collectionId = belongsToCollection?.id,
             collectionName = belongsToCollection?.name,
             collectionPosterUrl = belongsToCollection?.posterPath?.let { "https://image.tmdb.org/t/p/w500$it" },
@@ -935,7 +940,6 @@ class Repository(
     private fun TmdbTvDetail.toCineTitle(): CineTitle {
         val y = firstAirDate?.take(4) ?: "N/A"
         val poster = if (posterPath != null) "https://image.tmdb.org/t/p/w500$posterPath" else null
-        val director = credits?.cast?.take(3)?.joinToString { it.name } ?: "N/A"
         return CineTitle(
             id = "tv_$id",
             type = if (isLikelyAnime()) TitleType.ANIME else TitleType.SERIE,
@@ -945,7 +949,8 @@ class Repository(
             synopsis = overview ?: "",
             genres = genres?.mapNotNull { it?.name } ?: emptyList(),
             voteAverage = (voteAverage ?: 0f) / 2f,
-            studioOrDirector = director,
+            studioOrDirector = creatorLabel(),
+            cast = credits?.cast.topCastNames(),
             seasons = seasons?.map { CineSeason(it.seasonNumber, it.name, it.episodeCount) } ?: emptyList()
             ,
             runtime = episodeRunTime?.firstOrNull()
@@ -1091,6 +1096,15 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
         }
+        try {
+            if (preferenceManager.getTitleMetaVersion() < TITLE_META_VERSION) {
+                titleMetaCacheDao.invalidateTmdbDirectors()
+                preferenceManager.updateTitleMetaVersion(TITLE_META_VERSION)
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Log.w(tag, "title_meta_cache invalidation failed: ${e.localizedMessage}")
+        }
         val cached = titleMetaCacheDao.getAllList()
         cached.forEach { item ->
             titleMetaCache[item.titleId] = item.toTitleMeta()
@@ -1198,7 +1212,7 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
         val topDirectorsOrStudios = enriched
             .groupingBy { (_, meta) -> meta.studioOrDirector ?: return@groupingBy "Inconnu" }
             .eachCount()
-            .filterKeys { it != "Inconnu" && it.isNotBlank() }
+            .filterKeys { it != "Inconnu" && it != "N/A" && it.isNotBlank() }
             .toList().sortedByDescending { it.second }.take(5)
 
         // Streak de visionnage (jours consécutifs avec au moins un log)

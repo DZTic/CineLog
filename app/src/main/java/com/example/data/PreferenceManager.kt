@@ -26,6 +26,8 @@ class PreferenceManager(context: Context) {
         val KEY_WATCHLIST_GENRE_FILTER = stringPreferencesKey("watchlist_genre_filter")
         val KEY_WATCHLIST_YEAR_FILTER = stringPreferencesKey("watchlist_year_filter")
         val KEY_HAS_DISMISSED_ONBOARDING = booleanPreferencesKey("has_dismissed_onboarding")
+        /** Version of the title_meta_cache content; bumped when its mapping changes (#141). */
+        val KEY_TITLE_META_VERSION = intPreferencesKey("title_meta_version")
         val KEY_SEARCH_HISTORY = stringPreferencesKey("search_history")
         val KEY_PINNED_SEARCHES = stringPreferencesKey("pinned_searches")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
@@ -116,6 +118,10 @@ class PreferenceManager(context: Context) {
     suspend fun getTmdbApiKeyAsync(): String = tmdbApiKeyFlow.first()
     suspend fun hasDismissedOnboardingAsync(): Boolean = hasDismissedOnboardingFlow.first()
     suspend fun getThemeModeAsync(): String = themeModeFlow.first()
+    suspend fun getTitleMetaVersion(): Int = preferencesFlow.map { it[KEY_TITLE_META_VERSION] ?: 0 }.first()
+    suspend fun updateTitleMetaVersion(version: Int) {
+        dataStore.edit { prefs -> prefs[KEY_TITLE_META_VERSION] = version }
+    }
     suspend fun isDynamicColorEnabledAsync(): Boolean = dynamicColorFlow.first()
     suspend fun getAppLanguageAsync(): String = appLanguageFlow.first()
     suspend fun getHomeViewModeAsync(): String = homeViewModeFlow.first()

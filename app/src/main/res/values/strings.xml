@@ -68,4 +68,9 @@
     <string name="error_unauthorized">Accès refusé par le service. Vérifiez la clé API dans les Paramètres.</string>
     <string name="error_server">Le service ne répond pas. Réessayez plus tard.</string>
     <string name="error_generic">Une erreur est survenue lors du chargement.</string>
+    <string name="detail_director">Réalisation : %1$s</string>
+    <string name="detail_creator">Création : %1$s</string>
+    <string name="detail_studio">Studio : %1$s</string>
+    <string name="detail_cast">Avec : %1$s</string>
+    <string name="profile_top_directors">Top réalisateurs / créateurs / studios</string>
 </resources>
