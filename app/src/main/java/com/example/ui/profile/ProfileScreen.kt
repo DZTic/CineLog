@@ -640,7 +640,7 @@ fun TopDirectorsOrStudiosCard(stats: ProfileStats, modifier: Modifier = Modifier
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = "Top réalisateurs / studios",
+                text = stringResource(R.string.profile_top_directors),
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface
             )

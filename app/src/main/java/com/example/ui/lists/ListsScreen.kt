@@ -424,9 +424,12 @@ fun ListsScreen(
                         contentPadding = PaddingValues(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        itemsIndexed(localListTitles, key = { index, item -> "list_item_${item.id}_$index" }) { index, item ->
+                        // Stable key: a key containing the index changed on every move, which
+                        // recreated the item and cancelled the drag gesture after one step (#149).
+                        itemsIndexed(localListTitles, key = { _, item -> "list_item_${item.id}" }) { index, item ->
                             val cineTitle = item.toCineTitle()
                             val isDragging = index == dragDropState.draggingItemIndex
+                            val currentIndex by rememberUpdatedState(index)
 
                             SwipeToDismissContainer(
                                 onDelete = { viewModel.removeTitleFromCustomList(item.id) },
@@ -455,16 +458,25 @@ fun ListsScreen(
                                         modifier = Modifier
                                             .padding(end = 8.dp)
                                             .testTag("drag_handle_${item.id}")
-                                            .pointerInput(index) {
-                                                detectDragGestures(
-                                                    onDragStart = { dragDropState.onDragStart(index) },
-                                                    onDrag = { change, dragAmount ->
-                                                        change.consume()
-                                                        dragDropState.onDrag(dragAmount.y)
-                                                    },
-                                                    onDragEnd = { dragDropState.onDragInterrupted() },
-                                                    onDragCancel = { dragDropState.onDragInterrupted() }
-                                                )
+                                            .pointerInput(item.id) {
+                                                try {
+                                                    detectDragGestures(
+                                                        onDragStart = { dragDropState.onDragStart(currentIndex) },
+                                                        onDrag = { change, dragAmount ->
+                                                            change.consume()
+                                                            dragDropState.onDrag(dragAmount.y)
+                                                        },
+                                                        onDragEnd = { dragDropState.onDragInterrupted() },
+                                                        onDragCancel = { dragDropState.onDragInterrupted() }
+                                                    )
+                                                } finally {
+                                                    // Gesture coroutine cancelled mid-drag (item disposed):
+                                                    // still end the drag so the order is saved and the
+                                                    // item does not stay lifted.
+                                                    if (dragDropState.draggingItemIndex == currentIndex) {
+                                                        dragDropState.onDragInterrupted()
+                                                    }
+                                                }
                                             }
                                     )
 

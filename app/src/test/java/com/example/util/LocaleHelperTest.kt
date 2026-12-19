@@ -1,6 +1,8 @@
 package com.example.util
 
 import android.content.Context
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.PreferenceManager
 import com.example.ui.settings.SettingsViewModel
@@ -14,9 +16,11 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -63,11 +67,39 @@ class LocaleHelperTest {
     }
 
     @Test
-    fun testLocaleHelperApplyLanguage() {
-        val enContext = LocaleHelper.applyLanguage(context, "en")
-        assertEquals("en", enContext.resources.configuration.locales.get(0).language)
+    fun applyLanguage_setsTheAppLanguageAndSystemClearsIt() {
+        // AppCompat needs a live AppCompatActivity to reach the per-app language API.
+        val controller = Robolectric.buildActivity(LocaleTestActivity::class.java).setup()
+        try {
+            LocaleHelper.applyLanguage(LocaleHelper.LANG_EN)
+            assertEquals("en", AppCompatDelegate.getApplicationLocales().toLanguageTags())
+            assertEquals(LocaleHelper.LANG_EN, LocaleHelper.currentLanguage())
 
-        val frContext = LocaleHelper.applyLanguage(context, "fr")
-        assertEquals("fr", frContext.resources.configuration.locales.get(0).language)
+            LocaleHelper.applyLanguage(LocaleHelper.LANG_SYSTEM)
+            assertTrue(AppCompatDelegate.getApplicationLocales().isEmpty)
+            assertEquals(LocaleHelper.LANG_SYSTEM, LocaleHelper.currentLanguage())
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun settingsViewModel_appliesTheChosenLanguage() = runTest(testDispatcher) {
+        val controller = Robolectric.buildActivity(LocaleTestActivity::class.java).setup()
+        try {
+            viewModel.setAppLanguage("en").join()
+            assertEquals(LocaleHelper.LANG_EN, LocaleHelper.currentLanguage())
+            viewModel.setAppLanguage("system").join()
+            assertEquals(LocaleHelper.LANG_SYSTEM, LocaleHelper.currentLanguage())
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+}
+
+class LocaleTestActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        setTheme(androidx.appcompat.R.style.Theme_AppCompat_DayNight_NoActionBar)
+        super.onCreate(savedInstanceState)
     }
 }

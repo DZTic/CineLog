@@ -40,6 +40,16 @@ class SearchViewModel(
     private val _tmdbApiKey = MutableStateFlow(preferenceManager.getTmdbApiKey())
     val tmdbApiKey: StateFlow<String> = _tmdbApiKey.asStateFlow()
 
+    init {
+        // Created before DataStore's first read: the getters returned defaults, read again (#140).
+        if (!preferenceManager.isLoaded) viewModelScope.launch {
+            preferenceManager.awaitLoaded()
+            _searchHistory.value = preferenceManager.getSearchHistory()
+            _pinnedSearches.value = preferenceManager.getPinnedSearches()
+            _tmdbApiKey.value = preferenceManager.getTmdbApiKey()
+        }
+    }
+
     private val _trendingFilms = MutableStateFlow<List<CineTitle>>(emptyList())
     val trendingFilms: StateFlow<List<CineTitle>> = _trendingFilms.asStateFlow()
 
