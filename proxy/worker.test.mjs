@@ -197,4 +197,53 @@ describe("Cloudflare Worker TMDB Proxy", () => {
     assert.equal(waitUntilPromises.length, 0);
     assert.equal(mockCacheStore.size, 0);
   });
+
+  describe("rate limiting (#162)", () => {
+    const limiter = (allow) => {
+      const calls = [];
+      return {
+        calls,
+        limit: async ({ key }) => {
+          calls.push(key);
+          return { success: allow };
+        },
+      };
+    };
+    const ipRequest = (path) =>
+      new Request(`http://localhost:8787${path}`, {
+        headers: { "CF-Connecting-IP": "203.0.113.7" },
+      });
+
+    it("does not charge rejected requests to the quota", async () => {
+      const rl = limiter(true);
+      const env = { TMDB_API_KEY: "k", RATE_LIMITER: rl };
+      assert.equal((await worker.fetch(ipRequest("/unauthorized"), env)).status, 404);
+      const post = new Request("http://localhost:8787/search/movie", { method: "POST" });
+      assert.equal((await worker.fetch(post, env)).status, 405);
+      assert.equal(rl.calls.length, 0);
+    });
+
+    it("serves edge-cache hits even when the IP is over its quota", async () => {
+      const rl = limiter(false);
+      const env = { TMDB_API_KEY: "k", RATE_LIMITER: rl };
+      mockCacheStore.set(
+        "https://api.themoviedb.org/3/trending/tv/week?api_key=k",
+        new Response("{\"results\":[]}", { status: 200 })
+      );
+      globalThis.fetch = async () => assert.fail("no upstream call on a cache hit");
+      const res = await worker.fetch(ipRequest("/trending/tv/week"), env);
+      assert.equal(res.status, 200);
+      assert.equal(rl.calls.length, 0);
+    });
+
+    it("limits cache misses per client IP", async () => {
+      const rl = limiter(false);
+      const env = { TMDB_API_KEY: "k", RATE_LIMITER: rl };
+      globalThis.fetch = async () => assert.fail("over quota: no upstream call");
+      const res = await worker.fetch(ipRequest("/movie/550"), env);
+      assert.equal(res.status, 429);
+      assert.equal(res.headers.get("Retry-After"), "60");
+      assert.deepEqual(rl.calls, ["203.0.113.7"]);
+    });
+  });
 });

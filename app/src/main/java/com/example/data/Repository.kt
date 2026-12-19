@@ -20,9 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
@@ -303,32 +301,27 @@ class Repository(
         /** SQLite bind-variable limit on older Android versions (IN (...) queries). */
         private const val SQLITE_MAX_VARIABLES = 900
         const val FAILED_RETRY_COOLDOWN_MS = 5 * 60 * 1000L // 5 minutes
-        private const val JIKAN_MIN_REQUEST_INTERVAL_MS = 350L
+        /** Jikan allows 3 requests/s and 60/min: stay just under both (#162). */
+        internal val JIKAN_RATE_WINDOWS = listOf(
+            SlidingWindowRateLimiter.Window(maxRequests = 3, durationMs = 1_100L),
+            SlidingWindowRateLimiter.Window(maxRequests = 55, durationMs = 60_000L)
+        )
+        /** The proxy allows 60 requests/min per IP: enrichment keeps room for browsing (#162). */
+        internal val PROXY_ENRICH_RATE_WINDOWS = listOf(
+            SlidingWindowRateLimiter.Window(maxRequests = 40, durationMs = 60_000L)
+        )
         private const val JIKAN_FAILURE_COOLDOWN_MS = 60_000L
         private const val DISCOVER_PAGES_PER_BATCH = 3
     }
 
     private val failedFetchCache = ConcurrentHashMap<String, Long>()
-    private val jikanMutex = Mutex()
-    private var lastJikanRequestTimestamp = 0L
+    private val jikanRateLimiter = SlidingWindowRateLimiter(JIKAN_RATE_WINDOWS)
+    private val proxyEnrichRateLimiter = SlidingWindowRateLimiter(PROXY_ENRICH_RATE_WINDOWS)
     @Volatile private var jikanTopAnimeSkipUntil = 0L
 
-    private suspend fun <T> withJikanRateLimit(
-        minIntervalMs: Long = JIKAN_MIN_REQUEST_INTERVAL_MS,
-        block: suspend () -> T
-    ): T {
-        return jikanMutex.withLock {
-            val now = System.currentTimeMillis()
-            val elapsed = now - lastJikanRequestTimestamp
-            if (elapsed < minIntervalMs) {
-                delay(minIntervalMs - elapsed)
-            }
-            try {
-                block()
-            } finally {
-                lastJikanRequestTimestamp = System.currentTimeMillis()
-            }
-        }
+    private suspend fun <T> withJikanRateLimit(block: suspend () -> T): T {
+        jikanRateLimiter.acquire()
+        return block()
     }
 
     private val tag = "Repository"
@@ -1165,6 +1158,9 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
             async(Dispatchers.IO) {
                 nonAnimeSemaphore.withPermit {
                     try {
+                        // Through the shared proxy, a big import would otherwise burst past its
+                        // per-IP quota and every 429 would be swallowed as a failed title (#162).
+                        if (getTmdbKey().isEmpty()) proxyEnrichRateLimiter.acquire()
                         val detail = getTitleDetail(titleId)
                         val meta = TitleMeta(
                             genres = detail.genres,

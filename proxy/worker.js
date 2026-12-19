@@ -80,21 +80,6 @@ function getCacheMaxAge(pathname) {
 
 export default {
   async fetch(request, env, ctx) {
-    // Per-IP rate limiting: the worker URL is extractable from any public
-    // APK, so this endpoint must not be usable as a free unlimited TMDB
-    // relay. Cloudflare's rate limit binding is per-edge-location and
-    // eventually consistent, which is fine for quota-drain protection.
-    const clientIp =
-      request.headers.get("CF-Connecting-IP") ?? "unknown";
-    if (env.RATE_LIMITER) {
-      const { success } = await env.RATE_LIMITER.limit({ key: clientIp });
-      if (!success) {
-        return new Response("Too many requests", {
-          status: 429,
-          headers: { "Retry-After": "60" },
-        });
-      }
-    }
     // Read-only proxy: anything but GET has no business here.
     if (request.method !== "GET") {
       return new Response("Method not allowed", {
@@ -166,6 +151,22 @@ export default {
     if (cached) {
       upstreamResponse = cached;
     } else {
+      // Per-IP rate limiting, applied to cache misses only (#162): rejected
+      // requests (404/405) and edge-cache hits cost TMDB nothing, so they
+      // must not eat the quota of users sharing an IP (CGNAT). The worker
+      // URL is extractable from any public APK, so misses must not make it
+      // a free unlimited TMDB relay. The binding is per-edge-location and
+      // eventually consistent, which is fine for quota-drain protection.
+      if (env.RATE_LIMITER) {
+        const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+        const { success } = await env.RATE_LIMITER.limit({ key: clientIp });
+        if (!success) {
+          return new Response("Too many requests", {
+            status: 429,
+            headers: { "Retry-After": "60" },
+          });
+        }
+      }
       const fetched = await fetch(upstream.toString(), {
         headers: { Accept: "application/json" },
       });
