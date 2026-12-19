@@ -38,6 +38,7 @@ fun LogBottomSheet(
     existingLog: DbLogEntry? = null
 ) {
     val context = LocalContext.current
+    val appContext = context.applicationContext
     val isEditing = existingLog != null
 
     var rating by remember { mutableStateOf(existingLog?.note ?: 3.0f) }
@@ -299,7 +300,14 @@ fun LogBottomSheet(
                                 spoiler = isSpoiler,
                                 collectionId = title.collectionId,
                                 collectionName = title.collectionName,
-                                collectionPosterUrl = title.collectionPosterUrl
+                                collectionPosterUrl = title.collectionPosterUrl,
+                                // The sheet is already closed when a failure comes back (#163).
+                                onError = {
+                                    android.widget.Toast.makeText(
+                                        appContext, appContext.getString(com.example.R.string.log_save_failed),
+                                        android.widget.Toast.LENGTH_LONG
+                                    ).show()
+                                }
                             )
                             onDismiss()
                         },

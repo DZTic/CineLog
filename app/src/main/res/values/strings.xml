@@ -73,4 +73,5 @@
     <string name="detail_studio">Studio : %1$s</string>
     <string name="detail_cast">Avec : %1$s</string>
     <string name="profile_top_directors">Top réalisateurs / créateurs / studios</string>
+    <string name="log_save_failed">Impossible d\'enregistrer le visionnage.</string>
 </resources>

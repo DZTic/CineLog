@@ -8,6 +8,11 @@ import androidx.paging.PagingState
 import com.example.R
 import com.example.BuildConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -274,7 +279,9 @@ class Repository(
     private val preferenceManager: PreferenceManager,
     private val context: Context? = null,
     private val moshi: com.squareup.moshi.Moshi = com.squareup.moshi.Moshi.Builder().build(),
-    private val backupTransactionRunner: com.example.data.repository.TransactionRunner = { block -> block() }
+    private val backupTransactionRunner: com.example.data.repository.TransactionRunner = { block -> block() },
+    /** Outlives every screen: background work that must not die with a ViewModel (#163). */
+    private val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
     val logRepository = com.example.data.repository.LogRepository(logDao)
     val watchlistRepository = com.example.data.repository.WatchlistRepository(watchlistDao)
@@ -429,13 +436,26 @@ class Repository(
 
     fun getLogsForTitle(titleId: String): Flow<List<DbLogEntry>> = logDao.getLogsForTitle(titleId)
 
-    suspend fun insertLog(entry: DbLogEntry) = withContext(Dispatchers.IO) {
-        logDao.insertLog(entry)
+    /**
+     * Saves a log and takes the title off the watchlist in one transaction that leaving the
+     * screen cannot interrupt, then fetches the title's metadata in [applicationScope]: the
+     * caller no longer waits on TMDB/Jikan (#163). Errors of the local write are rethrown.
+     */
+    suspend fun logViewing(entry: DbLogEntry) {
+        withContext(Dispatchers.IO + NonCancellable) {
+            backupTransactionRunner {
+                logDao.insertLog(entry)
+                watchlistDao.deleteFromWatchlist(entry.titleId)
+            }
+        }
         if (!titleMetaCache.containsKey(entry.titleId)) {
-            try {
-                enrichLogMetadata(listOf(entry))
-            } catch (e: Exception) {
-                Log.w(tag, "Background enrichLogMetadata failed for ${entry.titleId}: ${e.localizedMessage}")
+            applicationScope.launch {
+                try {
+                    enrichLogMetadata(listOf(entry))
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Log.w(tag, "Background enrichLogMetadata failed for ${entry.titleId}: ${e.localizedMessage}")
+                }
             }
         }
     }
@@ -1156,6 +1176,8 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
                         newEntries[titleId] = meta.toDbTitleMetaCache(titleId)
                         failedFetchCache.remove(titleId)
                     } catch (e: Exception) {
+                        // Leaving the screen is not a failure of the title (#163).
+                        if (e is CancellationException) throw e
                         failedFetchCache[titleId] = System.currentTimeMillis()
                         Log.w(tag, "enrichLogMetadata: impossible de charger $titleId: ${e.localizedMessage}")
                     }
@@ -1177,18 +1199,22 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
                     newEntries[titleId] = meta.toDbTitleMetaCache(titleId)
                     failedFetchCache.remove(titleId)
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     failedFetchCache[titleId] = System.currentTimeMillis()
                     Log.w(tag, "enrichLogMetadata: impossible de charger $titleId: ${e.localizedMessage}")
                 }
             }
         }
 
-        nonAnimeJobs.forEach { it.await() }
-        animeJobs.await()
-
-        if (newEntries.isNotEmpty() && titleMetaCacheDao != null) {
-            withContext(Dispatchers.IO) {
-                titleMetaCacheDao.upsertAll(newEntries.values.toList())
+        try {
+            nonAnimeJobs.awaitAll()
+            animeJobs.await()
+        } finally {
+            // Keep the metadata already fetched even when the caller is cancelled (#163).
+            if (newEntries.isNotEmpty() && titleMetaCacheDao != null) {
+                withContext(Dispatchers.IO + NonCancellable) {
+                    titleMetaCacheDao.upsertAll(newEntries.values.toList())
+                }
             }
         }
     }

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.DbLogEntry
 import com.example.data.Repository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class LogViewModel(
@@ -25,7 +26,8 @@ class LogViewModel(
         collectionId: Int? = null,
         collectionName: String? = null,
         collectionPosterUrl: String? = null,
-        id: Int = 0
+        id: Int = 0,
+        onError: (Throwable) -> Unit = {}
     ) {
         viewModelScope.launch {
             try {
@@ -44,10 +46,12 @@ class LogViewModel(
                     collectionName = collectionName,
                     collectionPosterUrl = collectionPosterUrl
                 )
-                repository.insertLog(entry)
-                repository.removeFromWatchlist(titleId)
+                // Log + watchlist removal are one local transaction; metadata comes later (#163).
+                repository.logViewing(entry)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Log.e(tag, "Error saving log entry: ${e.localizedMessage}")
+                onError(e)
             }
         }
     }
