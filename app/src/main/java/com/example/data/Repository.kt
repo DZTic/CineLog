@@ -100,7 +100,8 @@ data class ProfileStats(
     val currentStreak: Int = 0,
     val maxStreak: Int = 0,
     val mostProductiveYear: Pair<String, Int>? = null,
-    val monthlyAverageScores: List<Pair<String, Float>> = emptyList(),
+    /** Last 12 calendar months, oldest first: score chart, and activity chart (last 6, #164). */
+    val monthlySeries: List<MonthPoint> = emptyList(),
     val topGenres: List<Pair<String, Int>> = emptyList(),
     val topDirectorsOrStudios: List<Pair<String, Int>> = emptyList(),
     val communityScoreDelta: Float? = null,
@@ -1265,8 +1266,8 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
             .maxByOrNull { it.value }
             ?.let { it.key to it.value }
 
-        // Évolution de la note moyenne sur 12 mois glissants
-        val monthlyAverageScores = buildMonthlyScoreSeries(logs)
+        // Activité et note moyenne sur 12 mois glissants, par (année, mois) (#164)
+        val monthlySeries = buildMonthlySeries(logs, months = 12)
 
         // Comparaison note perso vs. note communauté
         val deltas = enriched.map { (log, meta) -> log.note - meta.voteAverage }
@@ -1284,7 +1285,7 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
             currentStreak = currentStreak,
             maxStreak = maxStreak,
             mostProductiveYear = mostProductiveYear,
-            monthlyAverageScores = monthlyAverageScores,
+            monthlySeries = monthlySeries,
             topGenres = topGenres,
             topDirectorsOrStudios = topDirectorsOrStudios,
             communityScoreDelta = communityScoreDelta,
@@ -1313,32 +1314,6 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
         val lastDay = days.last()
         val activeCurrent = if (today - lastDay <= 24L * 60 * 60 * 1000) current else 0
         return activeCurrent to max
-    }
-
-    // Construit la série des notes moyennes mensuelles sur les 12 derniers mois
-    // (ordre chronologique, mois sans log rapportés avec une note de 0).
-    private fun buildMonthlyScoreSeries(logs: List<DbLogEntry>): List<Pair<String, Float>> {
-        val now = System.currentTimeMillis()
-        val cal = Calendar.getInstance()
-
-        // Pré-calcul du mois et de l'année pour chaque log (1 seule passe)
-        val logsByYearMonth = logs.groupBy { log ->
-            cal.timeInMillis = log.dateVue
-            cal.get(Calendar.YEAR) to cal.get(Calendar.MONTH)
-        }
-
-        val result = ArrayList<Pair<String, Float>>(12)
-        for (i in 11 downTo 0) {
-            cal.timeInMillis = now
-            cal.add(Calendar.MONTH, -i)
-            val year = cal.get(Calendar.YEAR)
-            val month = cal.get(Calendar.MONTH)
-            val label = String.format("%02d/%02d", month + 1, year % 100)
-            val monthLogs = logsByYearMonth[year to month]
-            val avg = if (!monthLogs.isNullOrEmpty()) monthLogs.map { it.note }.average().toFloat() else 0f
-            result.add(label to avg)
-        }
-        return result
     }
 
     suspend fun exportBackupCsv(): String = backupRepository.exportBackupCsv()

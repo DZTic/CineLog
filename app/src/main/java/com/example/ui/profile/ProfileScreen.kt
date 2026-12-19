@@ -169,7 +169,7 @@ fun ProfileScreen(
                         TypeDistributionCard(logs = logs)
 
                         // 2. Activity Chart: Month by Month
-                        MonthlyActivityCard(logs = logs)
+                        MonthlyActivityCard(stats = stats)
 
                         // 3. Score Distribution Histogram
                         ScoreDistributionCard(logs = logs)
@@ -343,37 +343,13 @@ fun LegendItem(
 
 @Composable
 fun MonthlyActivityCard(
-    logs: List<DbLogEntry>,
+    stats: ProfileStats,
     modifier: Modifier = Modifier
 ) {
-    val monthCount = remember(logs) {
-        val calendar = Calendar.getInstance()
-        val counts = mutableMapOf<String, Int>()
-
-        // Pre-fill last 6 months in chronological order
-        val tempCal = Calendar.getInstance()
-        val monthsList = mutableListOf<String>()
-        val now = System.currentTimeMillis()
-        for (i in 5 downTo 0) {
-            tempCal.timeInMillis = now
-            tempCal.add(Calendar.MONTH, -i)
-            val monthLabel = DateFormatter.formatMonthAbbreviation(tempCal.timeInMillis).replaceFirstChar { it.uppercase() }
-            monthsList.add(monthLabel)
-            counts[monthLabel] = 0
-        }
-
-        // Aggregate actual entries
-        logs.forEach { log ->
-            val label = DateFormatter.formatMonthAbbreviation(log.dateVue).replaceFirstChar { it.uppercase() }
-            if (counts.containsKey(label)) {
-                counts[label] = (counts[label] ?: 0) + 1
-            }
-        }
-
-        monthsList.map { it to (counts[it] ?: 0) }
-    }
-
-    val maxCount = remember(monthCount) { monthCount.maxOfOrNull { it.second } ?: 1 }
+    // Bucketed by (year, month) in ProfileStats, off the main thread (#164).
+    val months = remember(stats.monthlySeries) { stats.monthlySeries.takeLast(6) }
+    if (months.isEmpty()) return
+    val maxCount = remember(months) { months.maxOf { it.count } }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -397,11 +373,15 @@ fun MonthlyActivityCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Bottom
             ) {
-                monthCount.forEach { (month, count) ->
+                months.forEach { point ->
+                    val count = point.count
                     val barHeightFraction = if (maxCount > 0) count.toFloat() / maxCount.toFloat() else 0f
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .testTag("activity_month_${point.year}_${point.month}")
                     ) {
                         Text(
                             text = if (count > 0) "$count" else "",
@@ -410,27 +390,38 @@ fun MonthlyActivityCard(
                             fontSize = 10.sp
                         )
                         Spacer(modifier = Modifier.height(4.dp))
+                        // The bar area takes the room left by the labels; the bar itself is sized
+                        // before it is painted, so its height follows the count (#164).
                         Box(
                             modifier = Modifier
-                                .fillMaxHeight(0.8f) // reserve space for text
-                                .width(16.dp)
-                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors = listOf(
-                                            MaterialTheme.colorScheme.primary,
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                                .weight(1f)
+                                .width(16.dp),
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(barHeightFraction)
+                                    .testTag("activity_bar")
+                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                MaterialTheme.colorScheme.primary,
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
+                                            )
                                         )
                                     )
-                                )
-                                .fillMaxHeight(barHeightFraction) // adjust height dynamically
-                        )
+                            )
+                        }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = month,
+                            text = DateFormatter.formatMonthAbbreviation(point.timestamp)
+                                .replaceFirstChar { it.uppercase() },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.sp
+                            fontSize = 11.sp,
+                            maxLines = 1
                         )
                     }
                 }
@@ -574,7 +565,10 @@ fun MonthlyScoreCard(stats: ProfileStats, modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                stats.monthlyAverageScores.forEach { (label, score) ->
+                stats.monthlySeries.forEach { point ->
+                    val score = point.averageScore
+                    // 12 "MM/YY" labels did not fit side by side: the month initial does (#164).
+                    val label = DateFormatter.formatMonthAbbreviation(point.timestamp).take(1).uppercase()
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (score > 0) String.format("%.1f", score) else "–",
@@ -586,7 +580,8 @@ fun MonthlyScoreCard(stats: ProfileStats, modifier: Modifier = Modifier) {
                             text = label,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 8.sp
+                            fontSize = 10.sp,
+                            maxLines = 1
                         )
                     }
                 }
