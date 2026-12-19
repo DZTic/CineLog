@@ -127,8 +127,22 @@ data class TmdbCast(
 )
 
 @JsonClass(generateAdapter = true)
+data class TmdbCrew(
+    @Json(name = "id") val id: Int,
+    @Json(name = "name") val name: String,
+    @Json(name = "job") val job: String?
+)
+
+@JsonClass(generateAdapter = true)
 data class TmdbCredits(
-    @Json(name = "cast") val cast: List<TmdbCast>?
+    @Json(name = "cast") val cast: List<TmdbCast>?,
+    @Json(name = "crew") val crew: List<TmdbCrew>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class TmdbNamedRef(
+    @Json(name = "id") val id: Int,
+    @Json(name = "name") val name: String
 )
 
 @JsonClass(generateAdapter = true)
@@ -183,7 +197,9 @@ data class TmdbTvDetail(
     @Json(name = "credits") val credits: TmdbCredits?,
     @Json(name = "origin_country") val originCountry: List<String>? = null,
     @Json(name = "original_language") val originalLanguage: String? = null,
-    @Json(name = "episode_run_time") val episodeRunTime: List<Int>? = null
+    @Json(name = "episode_run_time") val episodeRunTime: List<Int>? = null,
+    @Json(name = "created_by") val createdBy: List<TmdbNamedRef>? = null,
+    @Json(name = "networks") val networks: List<TmdbNamedRef>? = null
 )
 
 // Standard Trending responses

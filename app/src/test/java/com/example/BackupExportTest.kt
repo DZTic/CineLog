@@ -119,8 +119,10 @@ class BackupExportTest {
         override suspend fun upsertAll(entries: List<DbTitleMetaCache>) {
             entries.forEach { metaMap[it.titleId] = it }
         }
-        override suspend fun deleteExpired(threshold: Long) {
-            metaMap.values.removeAll { it.cachedAt < threshold }
+        override suspend fun invalidateTmdbDirectors() {
+            metaMap.replaceAll { id, meta ->
+                if (id.startsWith("movie_") || id.startsWith("tv_")) meta.copy(studioOrDirector = null, cachedAt = 1) else meta
+            }
         }
     }
 
@@ -292,6 +294,8 @@ class BackupExportTest {
     fun testTitleMetaCachePersistence() = runBlocking {
         val metaDao = FakeTitleMetaCacheDao()
         metaDao.upsert(DbTitleMetaCache(titleId = "movie_100", genres = "Action,Sci-Fi", studioOrDirector = "Christopher Nolan", voteAverage = 8.8f, runtime = 148))
+        // Cache already at the current mapping version: nothing to invalidate (#141).
+        PreferenceManager(testContext).updateTitleMetaVersion(Repository.TITLE_META_VERSION)
 
         val repo = Repository(
             logDao = FakeLogDao(),

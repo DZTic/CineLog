@@ -1,5 +1,6 @@
 package com.example.ui.detail
 
+import com.example.util.toUserMessageRes
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -17,8 +18,9 @@ class DetailViewModel(
     private val _detailLoading = MutableStateFlow(false)
     val detailLoading: StateFlow<Boolean> = _detailLoading.asStateFlow()
 
-    private val _detailError = MutableStateFlow<String?>(null)
-    val detailError: StateFlow<String?> = _detailError.asStateFlow()
+    /** String resource describing the last loading failure (#155: no raw exception text). */
+    private val _detailError = MutableStateFlow<Int?>(null)
+    val detailError: StateFlow<Int?> = _detailError.asStateFlow()
 
     private val _currentTitle = MutableStateFlow<CineTitle?>(null)
     val currentTitle: StateFlow<CineTitle?> = _currentTitle.asStateFlow()
@@ -91,7 +93,7 @@ class DetailViewModel(
                 }
             } catch (e: Exception) {
                 Log.e(tag, "Error loading title detail: ${e.localizedMessage}")
-                _detailError.value = e.localizedMessage ?: "Erreur de chargement des détails."
+                _detailError.value = e.toUserMessageRes()
             } finally {
                 _detailLoading.value = false
             }

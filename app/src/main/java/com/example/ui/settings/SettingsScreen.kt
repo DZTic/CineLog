@@ -351,7 +351,6 @@ fun SettingsScreen(
                                 selected = currentLanguage == code,
                                 onClick = {
                                     viewModel.setAppLanguage(code)
-                                    LocaleHelper.applyLanguage(context, code)
                                 },
                                 shape = SegmentedButtonDefaults.itemShape(index = index, count = languages.size)
                             ) {

@@ -91,6 +91,32 @@ class TitleMetaCacheTest {
     }
 
     @Test
+    fun actorsCachedAsDirectorsBefore141_areDroppedOnceAndMarkedStale() = runTest {
+        // DataStore is shared between tests: start from a pre-#141 install.
+        PreferenceManager(ApplicationProvider.getApplicationContext()).updateTitleMetaVersion(0)
+        val dao = database.titleMetaCacheDao()
+        dao.upsertAll(
+            listOf(
+                meta("movie_1", "Drame", now).copy(studioOrDirector = "Acteur A, Acteur B, Acteur C"),
+                meta("anime_2", "Action", now).copy(studioOrDirector = "Madhouse")
+            )
+        )
+
+        repository.loadTitleMetaCacheFromDb()
+
+        val movie = dao.getByTitleId("movie_1")!!
+        assertEquals(null, movie.studioOrDirector)
+        assertEquals("genres are kept for the stats", "Drame", movie.genres)
+        assertEquals("marked stale so it gets refreshed", 1L, movie.cachedAt)
+        assertEquals("Jikan studios were right", "Madhouse", dao.getByTitleId("anime_2")!!.studioOrDirector)
+
+        // One-shot: a fresh value written afterwards is not wiped again.
+        dao.upsert(movie.copy(studioOrDirector = "Christopher Nolan", cachedAt = now))
+        repository.loadTitleMetaCacheFromDb()
+        assertEquals("Christopher Nolan", dao.getByTitleId("movie_1")!!.studioOrDirector)
+    }
+
+    @Test
     fun staleMetadataIsStillServedWhenItsRefreshFails() = runTest {
         val dao = database.titleMetaCacheDao()
         dao.upsert(meta("offline_1", "Drame", sixtyDaysAgo))

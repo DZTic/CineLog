@@ -2,7 +2,9 @@ package com.example.data
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,5 +104,39 @@ class PreferenceManagerTest {
         val pinned = listOf("Oppenheimer", "Dune")
         preferenceManager.updatePinnedSearches(pinned)
         assertEquals(pinned, preferenceManager.pinnedSearchesFlow.first())
+    }
+
+    // --- #140: the synchronous getters read an in-memory snapshot and never block ---
+
+    @Test
+    fun syncGetters_readTheLoadedSnapshotAndFollowLaterWrites() = runBlocking {
+        preferenceManager.updateWatchlistSort("TITLE_AZ")
+        preferenceManager.awaitLoaded()
+        assertTrue(preferenceManager.isLoaded)
+
+        awaitValue("TITLE_AZ") { preferenceManager.getWatchlistSort() }
+        preferenceManager.updateWatchlistSort("RATING")
+        awaitValue("RATING") { preferenceManager.getWatchlistSort() }
+        preferenceManager.updateWatchlistSort("DATE_ADDED")
+    }
+
+    @Test
+    fun syncGetters_returnDefaultsInsteadOfBlockingBeforeTheFirstRead() {
+        // A fresh instance may not have read DataStore yet: the getter must answer at once
+        // (with the stored value or the default), never wait for the disk on the caller's thread.
+        val fresh = PreferenceManager(ApplicationProvider.getApplicationContext())
+        val start = System.nanoTime()
+        fresh.getWatchlistViewMode()
+        fresh.getSearchHistory()
+        val elapsedMs = (System.nanoTime() - start) / 1_000_000
+        assertTrue("getters took ${elapsedMs}ms", elapsedMs < 200)
+    }
+
+    private suspend fun <T> awaitValue(expected: T, read: () -> T) {
+        repeat(100) {
+            if (read() == expected) return
+            delay(20)
+        }
+        assertEquals(expected, read())
     }
 }

@@ -7,6 +7,12 @@ import androidx.paging.PagingSource
 import androidx.paging.PagingState
 import com.example.R
 import com.example.BuildConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -14,9 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
@@ -96,7 +100,8 @@ data class ProfileStats(
     val currentStreak: Int = 0,
     val maxStreak: Int = 0,
     val mostProductiveYear: Pair<String, Int>? = null,
-    val monthlyAverageScores: List<Pair<String, Float>> = emptyList(),
+    /** Last 12 calendar months, oldest first: score chart, and activity chart (last 6, #164). */
+    val monthlySeries: List<MonthPoint> = emptyList(),
     val topGenres: List<Pair<String, Int>> = emptyList(),
     val topDirectorsOrStudios: List<Pair<String, Int>> = emptyList(),
     val communityScoreDelta: Float? = null,
@@ -131,53 +136,92 @@ data class CineTitle(
     val collectionId: Int? = null,   // TMDB "saga" this movie belongs to, if any
     val collectionName: String? = null,
     val collectionPosterUrl: String? = null, // official saga poster, distinct from this movie's own poster
-    val runtime: Int? = null
+    val runtime: Int? = null,
+    /** First billed actors, shown on the detail screen (kept apart from the director, #141). */
+    val cast: List<String> = emptyList()
 )
+
+/** One network source of titles, tried in order by [firstAvailableTitles]. */
+class TitleSource(val name: String, val fetch: suspend () -> List<CineTitle>)
+
+/**
+ * Tries [sources] in order and returns the first non-empty result. An empty list means at
+ * least one source answered "no results" (real end of list); if every source threw, the last
+ * error is rethrown instead of being disguised as an empty page (#155).
+ */
+internal suspend fun firstAvailableTitles(tag: String, vararg sources: TitleSource): List<CineTitle> {
+    var lastError: Exception? = null
+    var anySucceeded = false
+    for (source in sources) {
+        try {
+            val items = source.fetch()
+            anySucceeded = true
+            if (items.isNotEmpty()) return items
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.e(tag, "${source.name} failed: ${e.localizedMessage}")
+            lastError = e
+        }
+    }
+    if (!anySucceeded && lastError != null) throw lastError
+    return emptyList()
+}
 
 class SearchPagingSource(
     private val repository: Repository,
     private val query: String,
     private val typeFilter: TitleType?
 ) : PagingSource<Int, CineTitle>() {
-    override fun getRefreshKey(state: PagingState<Int, CineTitle>): Int? {
-        return state.anchorPosition?.let { anchor ->
-            state.closestPageToPosition(anchor)?.prevKey?.plus(1)
-                ?: state.closestPageToPosition(anchor)?.nextKey?.minus(1)
-        }
-    }
+    // Lists are append-only (no prevKey): a refresh restarts from the first page so that the
+    // titles above the anchor stay reachable (#153).
+    override fun getRefreshKey(state: PagingState<Int, CineTitle>): Int? = null
+
+    /** Ids already emitted by this source: pages overlap when rankings shift (#153). */
+    private val emittedIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, CineTitle> {
         val page = params.key ?: 1
         return try {
             val items = repository.searchTitlesPaged(query, typeFilter, page)
             LoadResult.Page(
-                data = items,
-                prevKey = if (page == 1) null else page - 1,
+                data = items.filter { emittedIds.add(it.id) },
+                // Append only: a refresh starts a new source, so there is nothing to prepend.
+                prevKey = null,
                 nextKey = if (items.isEmpty() || page >= 500) null else page + 1
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             LoadResult.Error(e)
         }
     }
 }
 
 class DiscoverPagingSource(
-    private val repository: Repository,
-    private val typeFilter: TitleType
+    private val fetchPage: suspend (page: Int) -> List<CineTitle>,
+    private val watchedTitleIds: suspend () -> Set<String>
 ) : PagingSource<Int, CineTitle>() {
-    override fun getRefreshKey(state: PagingState<Int, CineTitle>): Int? {
-        return state.anchorPosition?.let { anchor ->
-            state.closestPageToPosition(anchor)?.prevKey?.plus(1)
-                ?: state.closestPageToPosition(anchor)?.nextKey?.minus(1)
-        }
-    }
+    /**
+     * Ids already emitted by this source. Deduplicating only inside one load() let the same
+     * title appear on two pages (TMDB popularity shifts between calls, Jikan paging), and two
+     * grid items with the same key crash LazyVerticalGrid (#153).
+     */
+    private val emittedIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    constructor(repository: Repository, typeFilter: TitleType) : this(
+        // Network only: a failure must not look like the end of the list (#155).
+        fetchPage = { page -> repository.fetchTrendingOrPopularPage(typeFilter, page) },
+        watchedTitleIds = { repository.getWatchedTitleIds() }
+    )
+
+    // Lists are append-only (no prevKey): a refresh restarts from the first page so that the
+    // titles above the anchor stay reachable (#153).
+    override fun getRefreshKey(state: PagingState<Int, CineTitle>): Int? = null
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, CineTitle> {
         val startPage = params.key ?: 1
         return try {
-            val watchedIds = repository.getWatchedTitleIds()
+            val watchedIds = watchedTitleIds()
             val accumulated = mutableListOf<CineTitle>()
-            val seenIds = mutableSetOf<String>()
             var currentPage = startPage
             val maxPagesToFetch = 5
             var pagesFetched = 0
@@ -185,7 +229,15 @@ class DiscoverPagingSource(
             var lastPageHadItems = true
 
             while (accumulated.size < targetSize && currentPage <= 500 && pagesFetched < maxPagesToFetch) {
-                val items = repository.getTrendingOrPopularPaged(typeFilter, currentPage)
+                val items = try {
+                    fetchPage(currentPage)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    // Nothing to show yet: let Paging expose a retryable error. Otherwise keep
+                    // what we have and retry the failed page on the next append.
+                    if (accumulated.isEmpty()) return LoadResult.Error(e)
+                    break
+                }
                 pagesFetched++
                 currentPage++
 
@@ -195,7 +247,7 @@ class DiscoverPagingSource(
                 }
 
                 for (item in items) {
-                    if (item.id !in watchedIds && seenIds.add(item.id)) {
+                    if (item.id !in watchedIds && emittedIds.add(item.id)) {
                         accumulated.add(item)
                     }
                 }
@@ -203,10 +255,13 @@ class DiscoverPagingSource(
 
             LoadResult.Page(
                 data = accumulated,
-                prevKey = if (startPage == 1) null else startPage - 1,
-                nextKey = if ((accumulated.isEmpty() && !lastPageHadItems) || currentPage > 500) null else currentPage
+                // Append only: one load spans several API pages, so "startPage - 1" pointed
+                // into pages already shown; a refresh starts a new source anyway.
+                prevKey = null,
+                nextKey = if (!lastPageHadItems || currentPage > 500) null else currentPage
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             LoadResult.Error(e)
         }
     }
@@ -223,7 +278,9 @@ class Repository(
     private val preferenceManager: PreferenceManager,
     private val context: Context? = null,
     private val moshi: com.squareup.moshi.Moshi = com.squareup.moshi.Moshi.Builder().build(),
-    private val backupTransactionRunner: com.example.data.repository.TransactionRunner = { block -> block() }
+    private val backupTransactionRunner: com.example.data.repository.TransactionRunner = { block -> block() },
+    /** Outlives every screen: background work that must not die with a ViewModel (#163). */
+    private val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
     val logRepository = com.example.data.repository.LogRepository(logDao)
     val watchlistRepository = com.example.data.repository.WatchlistRepository(watchlistDao)
@@ -239,36 +296,33 @@ class Repository(
          * Stale title metadata refreshed per [enrichLogMetadata] call. Stale entries keep
          * being used meanwhile (stale-while-revalidate), so this only spreads the network load.
          */
-        const val STALE_META_REFRESH_BATCH = 10
+        const val STALE_META_REFRESH_BATCH = 30
+        /** Bump when the content mapped into title_meta_cache changes (2: real directors, #141). */
+        const val TITLE_META_VERSION = 2
         /** SQLite bind-variable limit on older Android versions (IN (...) queries). */
         private const val SQLITE_MAX_VARIABLES = 900
         const val FAILED_RETRY_COOLDOWN_MS = 5 * 60 * 1000L // 5 minutes
-        private const val JIKAN_MIN_REQUEST_INTERVAL_MS = 350L
+        /** Jikan allows 3 requests/s and 60/min: stay just under both (#162). */
+        internal val JIKAN_RATE_WINDOWS = listOf(
+            SlidingWindowRateLimiter.Window(maxRequests = 3, durationMs = 1_100L),
+            SlidingWindowRateLimiter.Window(maxRequests = 55, durationMs = 60_000L)
+        )
+        /** The proxy allows 60 requests/min per IP: enrichment keeps room for browsing (#162). */
+        internal val PROXY_ENRICH_RATE_WINDOWS = listOf(
+            SlidingWindowRateLimiter.Window(maxRequests = 40, durationMs = 60_000L)
+        )
         private const val JIKAN_FAILURE_COOLDOWN_MS = 60_000L
         private const val DISCOVER_PAGES_PER_BATCH = 3
     }
 
     private val failedFetchCache = ConcurrentHashMap<String, Long>()
-    private val jikanMutex = Mutex()
-    private var lastJikanRequestTimestamp = 0L
+    private val jikanRateLimiter = SlidingWindowRateLimiter(JIKAN_RATE_WINDOWS)
+    private val proxyEnrichRateLimiter = SlidingWindowRateLimiter(PROXY_ENRICH_RATE_WINDOWS)
     @Volatile private var jikanTopAnimeSkipUntil = 0L
 
-    private suspend fun <T> withJikanRateLimit(
-        minIntervalMs: Long = JIKAN_MIN_REQUEST_INTERVAL_MS,
-        block: suspend () -> T
-    ): T {
-        return jikanMutex.withLock {
-            val now = System.currentTimeMillis()
-            val elapsed = now - lastJikanRequestTimestamp
-            if (elapsed < minIntervalMs) {
-                delay(minIntervalMs - elapsed)
-            }
-            try {
-                block()
-            } finally {
-                lastJikanRequestTimestamp = System.currentTimeMillis()
-            }
-        }
+    private suspend fun <T> withJikanRateLimit(block: suspend () -> T): T {
+        jikanRateLimiter.acquire()
+        return block()
     }
 
     private val tag = "Repository"
@@ -376,13 +430,26 @@ class Repository(
 
     fun getLogsForTitle(titleId: String): Flow<List<DbLogEntry>> = logDao.getLogsForTitle(titleId)
 
-    suspend fun insertLog(entry: DbLogEntry) = withContext(Dispatchers.IO) {
-        logDao.insertLog(entry)
+    /**
+     * Saves a log and takes the title off the watchlist in one transaction that leaving the
+     * screen cannot interrupt, then fetches the title's metadata in [applicationScope]: the
+     * caller no longer waits on TMDB/Jikan (#163). Errors of the local write are rethrown.
+     */
+    suspend fun logViewing(entry: DbLogEntry) {
+        withContext(Dispatchers.IO + NonCancellable) {
+            backupTransactionRunner {
+                logDao.insertLog(entry)
+                watchlistDao.deleteFromWatchlist(entry.titleId)
+            }
+        }
         if (!titleMetaCache.containsKey(entry.titleId)) {
-            try {
-                enrichLogMetadata(listOf(entry))
-            } catch (e: Exception) {
-                Log.w(tag, "Background enrichLogMetadata failed for ${entry.titleId}: ${e.localizedMessage}")
+            applicationScope.launch {
+                try {
+                    enrichLogMetadata(listOf(entry))
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    Log.w(tag, "Background enrichLogMetadata failed for ${entry.titleId}: ${e.localizedMessage}")
+                }
             }
         }
     }
@@ -525,7 +592,12 @@ class Repository(
         customListDao.updateCustomListTitlesOrder(items)
     }
 
+    // Called from network code on background threads only: waiting for the first DataStore
+    // read there is fine, and avoids sending the first requests without the user's key (#140).
     private fun getTmdbKey(): String {
+        if (!preferenceManager.isLoaded) {
+            return kotlinx.coroutines.runBlocking { preferenceManager.getTmdbApiKeyAsync() }
+        }
         return preferenceManager.getTmdbApiKey()
     }
 
@@ -545,6 +617,9 @@ class Repository(
 
     suspend fun searchTitlesPaged(query: String, typeFilter: TitleType? = null, page: Int = 1): List<CineTitle> = coroutineScope {
         if (query.trim().isEmpty()) return@coroutineScope emptyList()
+        // Partial results are kept when one source fails; if every queried source fails the
+        // error is rethrown so the UI shows "retry" instead of "no results" (#155).
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<Exception>()
 
         val filmsDeferred = if (typeFilter == null || typeFilter == TitleType.FILM) {
             async(Dispatchers.IO) {
@@ -552,7 +627,9 @@ class Repository(
                     val response = tmdbApi.searchMovie(query, page = page)
                     response.results.map { it.toCineTitle() }
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     Log.e(tag, "Error searching TMDB movie: ${e.localizedMessage}")
+                    failures += e
                     emptyList()
                 }
             }
@@ -563,7 +640,9 @@ class Repository(
                 try {
                     tmdbApi.searchTv(query, page = page).results
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     Log.e(tag, "Error searching TMDB TV: ${e.localizedMessage}")
+                    failures += e
                     emptyList<TmdbTvResult>()
                 }
             }
@@ -575,7 +654,9 @@ class Repository(
                     val response = withJikanRateLimit { jikanApi.searchAnime(query, page = page) }
                     response.data?.map { it.toCineTitle() } ?: emptyList()
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     Log.e(tag, "Error searching Jikan Anime: ${e.localizedMessage}")
+                    failures += e
                     emptyList()
                 }
             }
@@ -584,6 +665,8 @@ class Repository(
         val films = filmsDeferred?.await() ?: emptyList()
         val tvResults = seriesResultDeferred?.await() ?: emptyList()
         val jikanAnime = animeDeferred?.await() ?: emptyList()
+        val sourcesQueried = listOfNotNull(filmsDeferred, seriesResultDeferred, animeDeferred).size
+        if (sourcesQueried > 0 && failures.size == sourcesQueried) throw failures.first()
 
         val (animeFromTmdb, pureSeries) = tvResults.partition { it.isLikelyAnime() }
         val series = if (typeFilter == null || typeFilter == TitleType.SERIE) {
@@ -714,94 +797,90 @@ class Repository(
         ) { page -> getTrendingOrPopularPaged(type, page = page) }
     }
 
+    /**
+     * Carousel variant: never fails, falls back to the bundled static titles when every
+     * network source is down. Paged lists use [fetchTrendingOrPopularPage] instead, so a
+     * transient error surfaces as a retryable error rather than a fake end of list (#155).
+     */
     suspend fun getTrendingOrPopularPaged(type: TitleType, page: Int = 1): List<CineTitle> = withContext(Dispatchers.IO) {
-        when (type) {
-            TitleType.FILM -> {
-                try {
-                    val discover = tmdbApi.discoverMovies(page = page).results.map { it.toCineTitle() }
-                    if (discover.isNotEmpty()) discover else tmdbApi.getTrendingMovies(page = page).results.map { it.toCineTitle() }
-                } catch (e: Exception) {
-                    try {
-                        tmdbApi.getTrendingMovies(page = page).results.map { it.toCineTitle() }
-                    } catch (e2: Exception) {
-                        Log.e(tag, "Error fetching trending movies: ${e2.localizedMessage}")
-                        getFallbackFilmsPaged(page)
-                    }
-                }
-            }
-            TitleType.SERIE -> {
-                try {
-                    val discover = tmdbApi.discoverTv(
-                        withoutGenres = "16",
-                        page = page
-                    ).results.filterNot { it.isLikelyAnime() }.map { it.toCineTitle() }
-                    if (discover.isNotEmpty()) discover else tmdbApi.getTrendingTv(page = page).results.filterNot { it.isLikelyAnime() }.map { it.toCineTitle() }
-                } catch (e: Exception) {
-                    try {
-                        tmdbApi.getTrendingTv(page = page).results.filterNot { it.isLikelyAnime() }.map { it.toCineTitle() }
-                    } catch (e2: Exception) {
-                        Log.e(tag, "Error fetching trending TV: ${e2.localizedMessage}")
-                        getFallbackSeriesPaged(page)
-                    }
-                }
-            }
-            TitleType.ANIME -> {
-                // Jikan est souvent injoignable (504/429, reset TLS) : après un échec on le
-                // court-circuite un moment pour ne pas repayer l'échec à chaque page.
-                if (System.currentTimeMillis() >= jikanTopAnimeSkipUntil) {
-                    try {
-                        val jikanAnime = withJikanRateLimit {
-                            if (System.currentTimeMillis() < jikanTopAnimeSkipUntil) null
-                            else jikanApi.getTopAnime(page = page)
-                        }?.data?.map { it.toCineTitle() } ?: emptyList()
-                        if (jikanAnime.isNotEmpty()) {
-                            return@withContext jikanAnime
-                        }
-                    } catch (e: Exception) {
-                        jikanTopAnimeSkipUntil = System.currentTimeMillis() + JIKAN_FAILURE_COOLDOWN_MS
-                        Log.e(tag, "Error fetching top anime from Jikan: ${e.localizedMessage}")
-                    }
-                }
-                try {
-                    val tmdbAnime = tmdbApi.discoverTv(
-                        withGenres = "16",
-                        withOriginalLanguage = "ja",
-                        page = page
-                    ).results.map { it.toAnimeCineTitle() }
-                    if (tmdbAnime.isNotEmpty()) {
-                        return@withContext tmdbAnime
-                    }
-                } catch (e: Exception) {
-                    Log.e(tag, "Error fetching TMDB discover anime: ${e.localizedMessage}")
-                }
-                getAnimeFromTmdbFallback(page)
+        try {
+            fetchTrendingOrPopularPage(type, page)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            Log.e(tag, "Trending/popular ${type.name} page $page unavailable, using static titles: ${e.localizedMessage}")
+            when (type) {
+                TitleType.FILM -> getFallbackFilmsPaged(page)
+                TitleType.SERIE -> getFallbackSeriesPaged(page)
+                TitleType.ANIME -> getFallbackAnimePaged(page)
             }
         }
     }
 
-    private suspend fun getAnimeFromTmdbFallback(page: Int): List<CineTitle> {
+    /**
+     * Fetches one page of trending/popular titles from the network, trying each source in
+     * turn. Returns an empty list only when a source answered with no results (real end of
+     * list); throws the last error when every source failed (#155).
+     */
+    suspend fun fetchTrendingOrPopularPage(type: TitleType, page: Int = 1): List<CineTitle> = withContext(Dispatchers.IO) {
+        when (type) {
+            TitleType.FILM -> firstAvailableTitles(
+                tag,
+                TitleSource("TMDB discover movies") { tmdbApi.discoverMovies(page = page).results.map { it.toCineTitle() } },
+                TitleSource("TMDB trending movies") { tmdbApi.getTrendingMovies(page = page).results.map { it.toCineTitle() } }
+            )
+            TitleType.SERIE -> firstAvailableTitles(
+                tag,
+                TitleSource("TMDB discover TV") {
+                    tmdbApi.discoverTv(withoutGenres = "16", page = page)
+                        .results.filterNot { it.isLikelyAnime() }.map { it.toCineTitle() }
+                },
+                TitleSource("TMDB trending TV") {
+                    tmdbApi.getTrendingTv(page = page).results.filterNot { it.isLikelyAnime() }.map { it.toCineTitle() }
+                }
+            )
+            TitleType.ANIME -> {
+                val sources = mutableListOf<TitleSource>()
+                // Jikan est souvent injoignable (504/429, reset TLS) : après un échec on le
+                // court-circuite un moment pour ne pas repayer l'échec à chaque page.
+                if (System.currentTimeMillis() >= jikanTopAnimeSkipUntil) {
+                    sources += TitleSource("Jikan top anime") {
+                        try {
+                            withJikanRateLimit {
+                                if (System.currentTimeMillis() < jikanTopAnimeSkipUntil) null
+                                else jikanApi.getTopAnime(page = page)
+                            }?.data?.map { it.toCineTitle() }
+                                ?: throw java.io.IOException("Jikan temporairement ignoré")
+                        } catch (e: Exception) {
+                            if (e !is CancellationException) {
+                                jikanTopAnimeSkipUntil = System.currentTimeMillis() + JIKAN_FAILURE_COOLDOWN_MS
+                            }
+                            throw e
+                        }
+                    }
+                }
+                sources += TitleSource("TMDB discover anime") {
+                    tmdbApi.discoverTv(withGenres = "16", withOriginalLanguage = "ja", page = page)
+                        .results.map { it.toAnimeCineTitle() }
+                }
+                sources += TitleSource("TMDB anime search") { searchAnimeOnTmdb(page) }
+                sources += TitleSource("TMDB trending anime") {
+                    tmdbApi.getTrendingTv(page = page).results.filter { it.isLikelyAnime() }.map { it.toAnimeCineTitle() }
+                }
+                firstAvailableTitles(tag, *sources.toTypedArray())
+            }
+        }
+    }
+
+    private suspend fun searchAnimeOnTmdb(page: Int): List<CineTitle> {
         val searchKeywords = listOf(
             "anime", "naruto", "one piece", "dragon ball", "attack on titan",
             "demon slayer", "bleach", "jujutsu kaisen", "hunter x hunter", "my hero academia"
         )
-        return try {
-            val query = searchKeywords.getOrElse((page - 1) % searchKeywords.size) { "anime" }
-            val searchPage = ((page - 1) / searchKeywords.size) + 1
-            val searchResults = tmdbApi.searchTv(query = query, page = searchPage).results
-                .filter { it.isLikelyAnime() || it.originalLanguage == "ja" }
-                .map { it.toAnimeCineTitle() }
-            if (searchResults.isNotEmpty()) {
-                searchResults
-            } else {
-                val trending = tmdbApi.getTrendingTv(page = page).results
-                    .filter { it.isLikelyAnime() }
-                    .map { it.toAnimeCineTitle() }
-                if (trending.isNotEmpty()) trending else getFallbackAnimePaged(page)
-            }
-        } catch (e: Exception) {
-            Log.e(tag, "Error fetching TMDB fallback anime: ${e.localizedMessage}")
-            getFallbackAnimePaged(page)
-        }
+        val query = searchKeywords.getOrElse((page - 1) % searchKeywords.size) { "anime" }
+        val searchPage = ((page - 1) / searchKeywords.size) + 1
+        return tmdbApi.searchTv(query = query, page = searchPage).results
+            .filter { it.isLikelyAnime() || it.originalLanguage == "ja" }
+            .map { it.toAnimeCineTitle() }
     }
 
     private fun TmdbMovieResult.toCineTitle(): CineTitle {
@@ -852,7 +931,6 @@ class Repository(
     private fun TmdbMovieDetail.toCineTitle(): CineTitle {
         val y = releaseDate?.take(4) ?: "N/A"
         val poster = if (posterPath != null) "https://image.tmdb.org/t/p/w500$posterPath" else null
-        val director = credits?.cast?.take(3)?.joinToString { it.name } ?: "N/A"
         return CineTitle(
             id = "movie_$id",
             type = TitleType.FILM,
@@ -862,7 +940,9 @@ class Repository(
             synopsis = overview ?: "",
             genres = genres?.mapNotNull { it?.name } ?: emptyList(),
             voteAverage = (voteAverage ?: 0f) / 2f,
-            studioOrDirector = director,
+            // Director(s) from the crew, not the first actors (#141).
+            studioOrDirector = credits?.crew.directorNames(),
+            cast = credits?.cast.topCastNames(),
             collectionId = belongsToCollection?.id,
             collectionName = belongsToCollection?.name,
             collectionPosterUrl = belongsToCollection?.posterPath?.let { "https://image.tmdb.org/t/p/w500$it" },
@@ -879,7 +959,6 @@ class Repository(
     private fun TmdbTvDetail.toCineTitle(): CineTitle {
         val y = firstAirDate?.take(4) ?: "N/A"
         val poster = if (posterPath != null) "https://image.tmdb.org/t/p/w500$posterPath" else null
-        val director = credits?.cast?.take(3)?.joinToString { it.name } ?: "N/A"
         return CineTitle(
             id = "tv_$id",
             type = if (isLikelyAnime()) TitleType.ANIME else TitleType.SERIE,
@@ -889,7 +968,8 @@ class Repository(
             synopsis = overview ?: "",
             genres = genres?.mapNotNull { it?.name } ?: emptyList(),
             voteAverage = (voteAverage ?: 0f) / 2f,
-            studioOrDirector = director,
+            studioOrDirector = creatorLabel(),
+            cast = credits?.cast.topCastNames(),
             seasons = seasons?.map { CineSeason(it.seasonNumber, it.name, it.episodeCount) } ?: emptyList()
             ,
             runtime = episodeRunTime?.firstOrNull()
@@ -1035,6 +1115,15 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
         }
+        try {
+            if (preferenceManager.getTitleMetaVersion() < TITLE_META_VERSION) {
+                titleMetaCacheDao.invalidateTmdbDirectors()
+                preferenceManager.updateTitleMetaVersion(TITLE_META_VERSION)
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Log.w(tag, "title_meta_cache invalidation failed: ${e.localizedMessage}")
+        }
         val cached = titleMetaCacheDao.getAllList()
         cached.forEach { item ->
             titleMetaCache[item.titleId] = item.toTitleMeta()
@@ -1070,6 +1159,9 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
             async(Dispatchers.IO) {
                 nonAnimeSemaphore.withPermit {
                     try {
+                        // Through the shared proxy, a big import would otherwise burst past its
+                        // per-IP quota and every 429 would be swallowed as a failed title (#162).
+                        if (getTmdbKey().isEmpty()) proxyEnrichRateLimiter.acquire()
                         val detail = getTitleDetail(titleId)
                         val meta = TitleMeta(
                             genres = detail.genres,
@@ -1081,6 +1173,8 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
                         newEntries[titleId] = meta.toDbTitleMetaCache(titleId)
                         failedFetchCache.remove(titleId)
                     } catch (e: Exception) {
+                        // Leaving the screen is not a failure of the title (#163).
+                        if (e is CancellationException) throw e
                         failedFetchCache[titleId] = System.currentTimeMillis()
                         Log.w(tag, "enrichLogMetadata: impossible de charger $titleId: ${e.localizedMessage}")
                     }
@@ -1102,18 +1196,22 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
                     newEntries[titleId] = meta.toDbTitleMetaCache(titleId)
                     failedFetchCache.remove(titleId)
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     failedFetchCache[titleId] = System.currentTimeMillis()
                     Log.w(tag, "enrichLogMetadata: impossible de charger $titleId: ${e.localizedMessage}")
                 }
             }
         }
 
-        nonAnimeJobs.forEach { it.await() }
-        animeJobs.await()
-
-        if (newEntries.isNotEmpty() && titleMetaCacheDao != null) {
-            withContext(Dispatchers.IO) {
-                titleMetaCacheDao.upsertAll(newEntries.values.toList())
+        try {
+            nonAnimeJobs.awaitAll()
+            animeJobs.await()
+        } finally {
+            // Keep the metadata already fetched even when the caller is cancelled (#163).
+            if (newEntries.isNotEmpty() && titleMetaCacheDao != null) {
+                withContext(Dispatchers.IO + NonCancellable) {
+                    titleMetaCacheDao.upsertAll(newEntries.values.toList())
+                }
             }
         }
     }
@@ -1142,7 +1240,7 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
         val topDirectorsOrStudios = enriched
             .groupingBy { (_, meta) -> meta.studioOrDirector ?: return@groupingBy "Inconnu" }
             .eachCount()
-            .filterKeys { it != "Inconnu" && it.isNotBlank() }
+            .filterKeys { it != "Inconnu" && it != "N/A" && it.isNotBlank() }
             .toList().sortedByDescending { it.second }.take(5)
 
         // Streak de visionnage (jours consécutifs avec au moins un log)
@@ -1168,8 +1266,8 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
             .maxByOrNull { it.value }
             ?.let { it.key to it.value }
 
-        // Évolution de la note moyenne sur 12 mois glissants
-        val monthlyAverageScores = buildMonthlyScoreSeries(logs)
+        // Activité et note moyenne sur 12 mois glissants, par (année, mois) (#164)
+        val monthlySeries = buildMonthlySeries(logs, months = 12)
 
         // Comparaison note perso vs. note communauté
         val deltas = enriched.map { (log, meta) -> log.note - meta.voteAverage }
@@ -1187,7 +1285,7 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
             currentStreak = currentStreak,
             maxStreak = maxStreak,
             mostProductiveYear = mostProductiveYear,
-            monthlyAverageScores = monthlyAverageScores,
+            monthlySeries = monthlySeries,
             topGenres = topGenres,
             topDirectorsOrStudios = topDirectorsOrStudios,
             communityScoreDelta = communityScoreDelta,
@@ -1216,32 +1314,6 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
         val lastDay = days.last()
         val activeCurrent = if (today - lastDay <= 24L * 60 * 60 * 1000) current else 0
         return activeCurrent to max
-    }
-
-    // Construit la série des notes moyennes mensuelles sur les 12 derniers mois
-    // (ordre chronologique, mois sans log rapportés avec une note de 0).
-    private fun buildMonthlyScoreSeries(logs: List<DbLogEntry>): List<Pair<String, Float>> {
-        val now = System.currentTimeMillis()
-        val cal = Calendar.getInstance()
-
-        // Pré-calcul du mois et de l'année pour chaque log (1 seule passe)
-        val logsByYearMonth = logs.groupBy { log ->
-            cal.timeInMillis = log.dateVue
-            cal.get(Calendar.YEAR) to cal.get(Calendar.MONTH)
-        }
-
-        val result = ArrayList<Pair<String, Float>>(12)
-        for (i in 11 downTo 0) {
-            cal.timeInMillis = now
-            cal.add(Calendar.MONTH, -i)
-            val year = cal.get(Calendar.YEAR)
-            val month = cal.get(Calendar.MONTH)
-            val label = String.format("%02d/%02d", month + 1, year % 100)
-            val monthLogs = logsByYearMonth[year to month]
-            val avg = if (!monthLogs.isNullOrEmpty()) monthLogs.map { it.note }.average().toFloat() else 0f
-            result.add(label to avg)
-        }
-        return result
     }
 
     suspend fun exportBackupCsv(): String = backupRepository.exportBackupCsv()
