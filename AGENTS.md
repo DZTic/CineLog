@@ -42,6 +42,13 @@ Ce document définit les règles, conventions et directives architecturales que 
 
 ---
 
+## 🔀 Pull Requests
+
+- Toute modification du projet doit donner lieu à une pull request vers `main`, créée par l'agent sans attendre qu'on la lui demande, une fois le travail validé et poussé.
+- Si la PR de la branche est encore ouverte, y pousser les nouveaux commits ; si elle a déjà été fusionnée, en ouvrir une nouvelle.
+
+---
+
 ## 🛠️ Commandes de Validation Usuelles
 
 - **Vérification des Conflits de PR** :
