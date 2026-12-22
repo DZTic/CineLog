@@ -42,6 +42,7 @@ class SettingsViewModelTest {
         preferenceManager = PreferenceManager(context)
         preferenceManager.updateThemeMode("DARK")
         preferenceManager.updateDynamicColorEnabled(false)
+        preferenceManager.updateHideCommunityRatings(false)
         preferenceManager.updateTmdbApiKey("")
         advanceUntilIdle()
         viewModel = SettingsViewModel(preferenceManager, ioDispatcher = testDispatcher)
@@ -119,6 +120,20 @@ class SettingsViewModelTest {
         assertFalse(viewModel.dynamicColor.value)
         assertFalse(preferenceManager.dynamicColorFlow.first())
         assertFalse(preferenceManager.isDynamicColorEnabledAsync())
+    }
+
+    /** The Activity's instance hides the ratings, the Settings screen's one toggles them. */
+    @Test
+    fun hideCommunityRatings_persistsAndReachesOtherInstance() = runTest(testDispatcher) {
+        val activityInstance = SettingsViewModel(preferenceManager, ioDispatcher = testDispatcher)
+        awaitCondition { !activityInstance.hideCommunityRatings.value }
+        assertFalse(activityInstance.hideCommunityRatings.value)
+
+        viewModel.setHideCommunityRatings(true).join()
+
+        awaitCondition { activityInstance.hideCommunityRatings.value }
+        assertTrue(activityInstance.hideCommunityRatings.value)
+        assertTrue(preferenceManager.hideCommunityRatingsFlow.first())
     }
 
     @Test

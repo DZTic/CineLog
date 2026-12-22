@@ -222,14 +222,15 @@ fun TitleCard(
         TitleType.SERIE -> "Série"
         TitleType.ANIME -> "Anime"
     }
-    val compositeDescription = remember(title.id, title.title, title.year, title.voteAverage, isInWatchlist, isWatched) {
+    val showRating = LocalShowCommunityRatings.current && title.voteAverage > 0f
+    val compositeDescription = remember(title.id, title.title, title.year, title.voteAverage, showRating, isInWatchlist, isWatched) {
         buildString {
             append(title.title)
             append(", ").append(typeLabel)
             if (title.year.isNotBlank()) {
                 append(", ").append(title.year)
             }
-            if (title.voteAverage > 0f) {
+            if (showRating) {
                 append(", note ").append(String.format(Locale.FRENCH, "%.1f", title.voteAverage))
             }
             if (isInWatchlist) {
@@ -352,7 +353,7 @@ fun TitleCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (title.voteAverage > 0f) {
+                if (showRating) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Icon(
                         imageVector = Icons.Default.Star,

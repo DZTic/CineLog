@@ -74,4 +74,8 @@
     <string name="detail_cast">Avec : %1$s</string>
     <string name="profile_top_directors">Top réalisateurs / créateurs / studios</string>
     <string name="log_save_failed">Impossible d\'enregistrer le visionnage.</string>
+
+    <string name="settings_ratings_section">Notes du public</string>
+    <string name="settings_hide_ratings_title">Masquer les notes du public</string>
+    <string name="settings_hide_ratings_description">Pour ne pas vous laisser influencer. Vos propres notes restent visibles.</string>
 </resources>

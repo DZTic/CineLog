@@ -47,6 +47,7 @@ import com.example.ui.components.EmptyState
 import com.example.ui.components.GroupedDisplay
 import com.example.ui.components.HalfStarRatingBar
 import com.example.ui.components.LocalSearchBar
+import com.example.ui.components.LocalShowCommunityRatings
 import com.example.ui.components.SagaCard
 import com.example.ui.components.TitleCard
 import com.example.ui.components.TypeBadge
@@ -868,7 +869,7 @@ fun SuggestionItemCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (title.voteAverage > 0f) {
+            if (LocalShowCommunityRatings.current && title.voteAverage > 0f) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 2.dp)
