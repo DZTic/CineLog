@@ -53,6 +53,7 @@ import com.example.ui.components.CollapsibleCategoryHeader
 import com.example.ui.components.EmptyState
 import com.example.ui.components.GroupedDisplay
 import com.example.ui.components.LocalSearchBar
+import com.example.ui.components.LocalShowCommunityRatings
 import com.example.ui.components.SwipeToDismissContainer
 import com.example.ui.components.SagaCard
 import com.example.ui.components.TitleCard
@@ -538,6 +539,7 @@ private fun SortMenuButton(
     current: WatchlistSortOrder,
     onSelect: (WatchlistSortOrder) -> Unit
 ) {
+    val showRatings = LocalShowCommunityRatings.current
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -553,7 +555,10 @@ private fun SortMenuButton(
             onDismissRequest = { expanded = false },
             properties = PopupProperties(focusable = true)
         ) {
-            WatchlistSortOrder.entries.forEach { order ->
+            // Ranking by a hidden rating would give it away; keep the entry only while it is active.
+            WatchlistSortOrder.entries.filter {
+                it != WatchlistSortOrder.COMMUNITY_RATING || showRatings || it == current
+            }.forEach { order ->
                 DropdownMenuItem(
                     text = {
                         Text(

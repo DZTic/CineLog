@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.data.CineTitle
+import com.example.ui.components.LocalShowCommunityRatings
 import com.example.ui.saga.SagaDetailViewModel
 import com.example.ui.theme.CinemaSecondary
 import com.example.ui.theme.StarGold
@@ -330,7 +331,7 @@ private fun SagaMovieRow(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (movie.voteAverage > 0f) {
+                    if (LocalShowCommunityRatings.current && movie.voteAverage > 0f) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
                             Icons.Default.Star,

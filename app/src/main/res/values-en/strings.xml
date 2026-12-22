@@ -76,4 +76,8 @@
     <string name="detail_cast">Starring: %1$s</string>
     <string name="profile_top_directors">Top directors / creators / studios</string>
     <string name="log_save_failed">Could not save this viewing.</string>
+
+    <string name="settings_ratings_section">Community ratings</string>
+    <string name="settings_hide_ratings_title">Hide community ratings</string>
+    <string name="settings_hide_ratings_description">So they don\'t influence you. Your own ratings stay visible.</string>
 </resources>

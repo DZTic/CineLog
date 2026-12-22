@@ -50,6 +50,7 @@ import com.example.navigation.navigateFrom
 import com.example.navigation.navigateToTab
 import com.example.navigation.popBackStackFrom
 import com.example.ui.CineViewModelFactory
+import com.example.ui.components.LocalShowCommunityRatings
 import com.example.ui.detail.DetailScreen
 import com.example.ui.detail.DetailViewModel
 import com.example.ui.discover.DiscoverScreen
@@ -92,6 +93,8 @@ class MainActivity : AppCompatActivity() {
             val themeMode by settingsViewModel.themeMode.collectAsStateWithLifecycle()
             val dynamicColor by settingsViewModel.dynamicColor.collectAsStateWithLifecycle()
 
+            val hideCommunityRatings by settingsViewModel.hideCommunityRatings.collectAsStateWithLifecycle()
+
             val darkTheme = when (themeMode) {
                 AppThemeMode.DARK -> true
                 AppThemeMode.LIGHT -> false
@@ -113,7 +116,9 @@ class MainActivity : AppCompatActivity() {
             }
 
             MyApplicationTheme(themeMode = themeMode, dynamicColor = dynamicColor) {
-                MainAppScaffold(networkMonitor = networkMonitor)
+                CompositionLocalProvider(LocalShowCommunityRatings provides !hideCommunityRatings) {
+                    MainAppScaffold(networkMonitor = networkMonitor)
+                }
             }
         }
     }

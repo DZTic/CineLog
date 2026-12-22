@@ -64,6 +64,13 @@ class SettingsViewModel(
     private val _dynamicColor = MutableStateFlow(preferenceManager.isDynamicColorEnabled())
     val dynamicColor: StateFlow<Boolean> = _dynamicColor.asStateFlow()
 
+    // Hidden until the preference is known, so that ratings never flash on screen at startup
+    // for users who chose to hide them.
+    private val _hideCommunityRatings = MutableStateFlow(
+        !preferenceManager.isLoaded || preferenceManager.isHideCommunityRatings()
+    )
+    val hideCommunityRatings: StateFlow<Boolean> = _hideCommunityRatings.asStateFlow()
+
     init {
         // The Activity-scoped instance (which drives the app theme) and the Settings screen's
         // instance are distinct: follow the persisted value so a change made in one instance
@@ -73,6 +80,9 @@ class SettingsViewModel(
         }
         viewModelScope.launch {
             preferenceManager.dynamicColorFlow.collect { _dynamicColor.value = it }
+        }
+        viewModelScope.launch {
+            preferenceManager.hideCommunityRatingsFlow.collect { _hideCommunityRatings.value = it }
         }
     }
 
@@ -103,6 +113,11 @@ class SettingsViewModel(
     fun setDynamicColor(enabled: Boolean): Job {
         _dynamicColor.value = enabled
         return viewModelScope.launch(ioDispatcher) { preferenceManager.updateDynamicColorEnabled(enabled) }
+    }
+
+    fun setHideCommunityRatings(hidden: Boolean): Job {
+        _hideCommunityRatings.value = hidden
+        return viewModelScope.launch(ioDispatcher) { preferenceManager.updateHideCommunityRatings(hidden) }
     }
 
     fun setAppLanguage(languageCode: String): Job {

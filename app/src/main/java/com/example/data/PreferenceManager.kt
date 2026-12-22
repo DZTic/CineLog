@@ -35,6 +35,7 @@ class PreferenceManager(context: Context) {
         val KEY_PINNED_SEARCHES = stringPreferencesKey("pinned_searches")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val KEY_HIDE_COMMUNITY_RATINGS = booleanPreferencesKey("hide_community_ratings")
         val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
     }
 
@@ -88,6 +89,12 @@ class PreferenceManager(context: Context) {
     private fun readDynamicColor(prefs: Preferences): Boolean = run {
         prefs[KEY_DYNAMIC_COLOR] ?: false
     }
+
+    private fun readHideCommunityRatings(prefs: Preferences): Boolean =
+        prefs[KEY_HIDE_COMMUNITY_RATINGS] ?: false
+
+    val hideCommunityRatingsFlow: Flow<Boolean> =
+        preferencesFlow.map { readHideCommunityRatings(it) }.distinctUntilChanged()
 
     val dynamicColorFlow: Flow<Boolean> = preferencesFlow.map { readDynamicColor(it) }.distinctUntilChanged()
 
@@ -199,6 +206,8 @@ class PreferenceManager(context: Context) {
 
     fun isDynamicColorEnabled(): Boolean = readDynamicColor(currentPreferences())
 
+    fun isHideCommunityRatings(): Boolean = readHideCommunityRatings(currentPreferences())
+
     fun getAppLanguage(): String = readAppLanguage(currentPreferences())
 
     fun getHomeViewMode(): String = readHomeViewMode(currentPreferences())
@@ -243,6 +252,12 @@ class PreferenceManager(context: Context) {
     suspend fun updateDynamicColorEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_DYNAMIC_COLOR] = enabled
+        }
+    }
+
+    suspend fun updateHideCommunityRatings(hidden: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_HIDE_COMMUNITY_RATINGS] = hidden
         }
     }
 
