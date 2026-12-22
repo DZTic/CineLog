@@ -45,7 +45,6 @@ import com.example.data.TitleType
 import com.example.ui.detail.DetailViewModel
 import com.example.ui.components.SwipeToDismissContainer
 import com.example.ui.components.HalfStarRatingBar
-import com.example.ui.components.LocalShowCommunityRatings
 import com.example.ui.components.TypeBadge
 import com.example.ui.components.WatchedBadge
 import com.example.ui.theme.StarGold
@@ -233,27 +232,9 @@ fun DetailScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                if (LocalShowCommunityRatings.current && title.voteAverage > 0) {
+                                if (title.voteAverage > 0) {
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Default.Star,
-                                            contentDescription = "Note moyenne",
-                                            tint = StarGold,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = "${String.format("%.1f", title.voteAverage)} / 5",
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onBackground
-                                        )
-                                        Text(
-                                            text = " (Communauté)",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    CommunityRating(titleId = title.id, voteAverage = title.voteAverage)
                                 }
                             }
                         }

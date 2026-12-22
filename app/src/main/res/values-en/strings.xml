@@ -80,4 +80,5 @@
     <string name="settings_ratings_section">Community ratings</string>
     <string name="settings_hide_ratings_title">Hide community ratings</string>
     <string name="settings_hide_ratings_description">So they don\'t influence you. Your own ratings stay visible.</string>
+    <string name="detail_reveal_rating">Show rating</string>
 </resources>

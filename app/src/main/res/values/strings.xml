@@ -78,4 +78,5 @@
     <string name="settings_ratings_section">Notes du public</string>
     <string name="settings_hide_ratings_title">Masquer les notes du public</string>
     <string name="settings_hide_ratings_description">Pour ne pas vous laisser influencer. Vos propres notes restent visibles.</string>
+    <string name="detail_reveal_rating">Afficher la note</string>
 </resources>
