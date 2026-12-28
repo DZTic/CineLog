@@ -48,6 +48,22 @@ fun ProfileScreen(
     val customLists by viewModel.allCustomLists.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.profileRefreshing.collectAsStateWithLifecycle()
     val pullToRefreshState = rememberPullToRefreshState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val profileError by viewModel.profileError.collectAsStateWithLifecycle()
+    val errorMessage = profileError?.let { stringResource(it) }
+    val retryLabel = stringResource(R.string.action_retry)
+    LaunchedEffect(errorMessage) {
+        if (errorMessage != null) {
+            val result = snackbarHostState.showSnackbar(
+                message = errorMessage,
+                actionLabel = retryLabel,
+                duration = SnackbarDuration.Long
+            )
+            viewModel.clearProfileError()
+            if (result == SnackbarResult.ActionPerformed) viewModel.refreshProfile()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -63,6 +79,7 @@ fun ProfileScreen(
                 )
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
     ) { innerPadding ->
         PullToRefreshBox(

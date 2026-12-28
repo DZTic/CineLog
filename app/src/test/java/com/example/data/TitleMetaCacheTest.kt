@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -131,5 +132,38 @@ class TitleMetaCacheTest {
         val kept = dao.getByTitleId("offline_1")
         assertNotNull(kept)
         assertEquals(sixtyDaysAgo, kept!!.cachedAt)
+    }
+
+    /** SQLite before 3.32 (Android 11 and below) refuses more than 999 variables per query (#179). */
+    @Test
+    fun enrichingMoreThan999Titles_splitsTheCacheQuery() = runTest {
+        val dao = database.titleMetaCacheDao()
+        val querySizes = mutableListOf<Int>()
+        val recordingDao = object : TitleMetaCacheDao by dao {
+            override suspend fun getByTitleIds(titleIds: List<String>): List<DbTitleMetaCache> {
+                querySizes += titleIds.size
+                return dao.getByTitleIds(titleIds)
+            }
+        }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val recordingRepository = Repository(
+            logDao = database.logDao(),
+            watchlistDao = database.watchlistDao(),
+            customListDao = database.customListDao(),
+            seasonProgressDao = database.seasonProgressDao(),
+            collectionCacheDao = database.collectionCacheDao(),
+            sagaSizeDao = database.sagaSizeDao(),
+            titleMetaCacheDao = recordingDao,
+            preferenceManager = PreferenceManager(context),
+            context = context
+        )
+        val logs = (1..1_200).map { log(it, "offline_$it") }
+        dao.upsertAll(logs.map { meta(it.titleId, "Drame", now) })
+
+        recordingRepository.enrichLogMetadata(logs)
+
+        assertEquals(1_200, querySizes.sum())
+        assertTrue("query sizes: $querySizes", querySizes.all { it <= 999 })
+        assertEquals(1_200, recordingRepository.getProfileStats(logs, emptyList()).titlesWithMetadata)
     }
 }
