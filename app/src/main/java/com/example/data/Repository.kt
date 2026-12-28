@@ -1246,19 +1246,10 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
             .toList().sortedByDescending { it.second }.take(5)
 
         // Streak de visionnage (jours consécutifs avec au moins un log)
-        val cal = Calendar.getInstance()
-        val days = logs.map { log ->
-            cal.timeInMillis = log.dateVue
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            cal.timeInMillis
-        }.distinct().sorted()
-
-        val (currentStreak, maxStreak) = computeStreaks(days)
+        val (currentStreak, maxStreak) = computeStreaks(logs.map { it.dateVue })
 
         // Année la plus productive (nombre de visionnages par année civile)
+        val cal = Calendar.getInstance()
         val mostProductiveYear = logs
             .groupingBy { log ->
                 cal.timeInMillis = log.dateVue
@@ -1295,27 +1286,6 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
             titlesWithMetadata = titlesWithMetadata,
             distinctTitles = distinctTitles.size
         )
-    }
-
-    // Calcule le streak courant et le streak max à partir d'une liste
-    // ordonnée de timestamps (minuit, normalisés).
-    private fun computeStreaks(days: List<Long>): Pair<Int, Int> {
-        if (days.isEmpty()) return 0 to 0
-        var current = 1
-        var max = 1
-        for (i in 1 until days.size) {
-            val diff = (days[i] - days[i - 1]) / (24 * 60 * 60 * 1000)
-            current = if (diff == 1L) current + 1 else 1
-            if (current > max) max = current
-        }
-        // Un streak "courant" n'est valide que si le dernier jour loggé est aujourd'hui ou hier
-        val today = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val lastDay = days.last()
-        val activeCurrent = if (today - lastDay <= 24L * 60 * 60 * 1000) current else 0
-        return activeCurrent to max
     }
 
     suspend fun exportBackupCsv(): String = backupRepository.exportBackupCsv()
