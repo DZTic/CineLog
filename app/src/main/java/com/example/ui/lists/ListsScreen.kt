@@ -1,6 +1,7 @@
 package com.example.ui.lists
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,7 +38,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.example.data.CineTitle
-import com.example.data.DbCustomList
 import com.example.data.DbCustomListTitle
 import com.example.data.TitleType
 import com.example.ui.lists.ListsViewModel
@@ -142,10 +142,12 @@ fun ListsScreen(
     modifier: Modifier = Modifier
 ) {
     var activeListId by rememberSaveable { mutableStateOf<Int?>(null) }
-    var showCreateDialog by remember { mutableStateOf(false) }
+    var showCreateDialog by rememberSaveable { mutableStateOf(false) }
 
     val customLists by viewModel.allCustomLists.collectAsStateWithLifecycle()
-    var listToDelete by remember { mutableStateOf<DbCustomList?>(null) }
+    // Only the id is saveable; the list itself is read back from the loaded lists (#177).
+    var listToDeleteId by rememberSaveable { mutableStateOf<Int?>(null) }
+    val listToDelete = customLists.firstOrNull { it.id == listToDeleteId }
 
     if (activeListId == null) {
         // OVERVIEW: List of Custom Lists
@@ -204,7 +206,8 @@ fun ListsScreen(
                 ) {
                     items(customLists, key = { "list_${it.id}" }) { list ->
                         SwipeToDismissContainer(
-                            onDelete = { listToDelete = list },
+                            onDelete = { listToDeleteId = list.id },
+                            requiresConfirmation = true,
                             cornerRadius = 12.dp
                         ) {
                             Card(
@@ -256,21 +259,21 @@ fun ListsScreen(
             // Delete List Confirmation Dialog
             if (listToDelete != null) {
                 AlertDialog(
-                    onDismissRequest = { listToDelete = null },
+                    onDismissRequest = { listToDeleteId = null },
                     title = { Text("Supprimer la liste ?") },
-                    text = { Text("Cette action est irréversible. Voulez-vous vraiment supprimer la liste '${listToDelete?.name}' ?") },
+                    text = { Text("Cette action est irréversible. Voulez-vous vraiment supprimer la liste '${listToDelete.name}' ?") },
                     confirmButton = {
                         TextButton(
                             onClick = {
-                                listToDelete?.let { viewModel.deleteCustomList(it.id) }
-                                listToDelete = null
+                                viewModel.deleteCustomList(listToDelete.id)
+                                listToDeleteId = null
                             }
                         ) {
                             Text("Supprimer", color = MaterialTheme.colorScheme.error)
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { listToDelete = null }) {
+                        TextButton(onClick = { listToDeleteId = null }) {
                             Text("Annuler")
                         }
                     }
@@ -279,8 +282,8 @@ fun ListsScreen(
 
             // Create List Dialog
             if (showCreateDialog) {
-                var newListName by remember { mutableStateOf("") }
-                var newListDesc by remember { mutableStateOf("") }
+                var newListName by rememberSaveable { mutableStateOf("") }
+                var newListDesc by rememberSaveable { mutableStateOf("") }
 
                 AlertDialog(
                     onDismissRequest = { showCreateDialog = false },
@@ -332,12 +335,16 @@ fun ListsScreen(
         }
     } else {
         // DETAIL VIEW: Content of a specific List
+        // The detail is an internal state, not a destination: without this, the system back
+        // gesture left the whole Lists screen (#177).
+        BackHandler { activeListId = null }
+
         val listId = activeListId!!
         val listDetailFlow = remember(listId) { viewModel.getCustomListDetail(listId) }
         val listTitlesFlow = remember(listId) { viewModel.getCustomListTitlesFlow(listId) }
         val listDetail by listDetailFlow.collectAsStateWithLifecycle(null)
         val listTitles by listTitlesFlow.collectAsStateWithLifecycle(emptyList())
-        var showDeleteListDialog by remember { mutableStateOf(false) }
+        var showDeleteListDialog by rememberSaveable { mutableStateOf(false) }
         val context = LocalContext.current
 
         var localListTitles by remember(listTitles) { mutableStateOf(listTitles) }
