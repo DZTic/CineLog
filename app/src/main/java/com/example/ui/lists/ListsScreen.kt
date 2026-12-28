@@ -31,12 +31,14 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.CineTitle
 import com.example.data.DbCustomListTitle
 import com.example.data.TitleType
@@ -44,6 +46,7 @@ import com.example.ui.lists.ListsViewModel
 import com.example.ui.components.EmptyState
 import com.example.ui.components.SwipeToDismissContainer
 import com.example.ui.components.TypeBadge
+import com.example.ui.components.rememberUndoSnackbarController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -346,6 +349,13 @@ fun ListsScreen(
         val listTitles by listTitlesFlow.collectAsStateWithLifecycle(emptyList())
         var showDeleteListDialog by rememberSaveable { mutableStateOf(false) }
         val context = LocalContext.current
+        val snackbarHostState = remember { SnackbarHostState() }
+        val undoSnackbar = rememberUndoSnackbarController(snackbarHostState)
+        val removedMessage = stringResource(R.string.list_title_removed)
+        val removeTitle: (DbCustomListTitle) -> Unit = { title ->
+            viewModel.removeTitleFromCustomList(title.id)
+            undoSnackbar.show(removedMessage.format(title.titleName)) { viewModel.restoreTitleToCustomList(title) }
+        }
 
         var localListTitles by remember(listTitles) { mutableStateOf(listTitles) }
         val lazyListState = rememberLazyListState()
@@ -394,6 +404,7 @@ fun ListsScreen(
                     )
                 )
             },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             modifier = modifier
         ) { innerPadding ->
             Column(
@@ -439,7 +450,7 @@ fun ListsScreen(
                             val currentIndex by rememberUpdatedState(index)
 
                             SwipeToDismissContainer(
-                                onDelete = { viewModel.removeTitleFromCustomList(item.id) },
+                                onDelete = { removeTitle(item) },
                                 cornerRadius = 8.dp
                             ) {
                                 Row(
@@ -542,7 +553,7 @@ fun ListsScreen(
 
                                     // Delete from list action
                                     IconButton(
-                                        onClick = { viewModel.removeTitleFromCustomList(item.id) }
+                                        onClick = { removeTitle(item) }
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Close,

@@ -13,16 +13,19 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxDefaults
+import androidx.compose.material3.SwipeToDismissBoxState
 import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -45,21 +48,30 @@ fun SwipeToDismissContainer(
     val currentRequiresConfirmation by rememberUpdatedState(requiresConfirmation)
     val currentOnSecondaryAction by rememberUpdatedState(onSecondaryAction)
 
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { dismissValue ->
-            when (dismissValue) {
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    currentOnDelete()
-                    !currentRequiresConfirmation
+    val density = LocalDensity.current
+    val positionalThreshold = SwipeToDismissBoxDefaults.positionalThreshold
+    // Not rememberSwipeToDismissBoxState: it is saveable, so an item deleted then restored under
+    // the same lazy list key would come back in its dismissed, off screen position (#182).
+    val dismissState = remember(density) {
+        SwipeToDismissBoxState(
+            initialValue = SwipeToDismissBoxValue.Settled,
+            density = density,
+            confirmValueChange = { dismissValue ->
+                when (dismissValue) {
+                    SwipeToDismissBoxValue.StartToEnd -> {
+                        currentOnDelete()
+                        !currentRequiresConfirmation
+                    }
+                    SwipeToDismissBoxValue.EndToStart -> {
+                        currentOnSecondaryAction?.invoke()
+                        false
+                    }
+                    SwipeToDismissBoxValue.Settled -> false
                 }
-                SwipeToDismissBoxValue.EndToStart -> {
-                    currentOnSecondaryAction?.invoke()
-                    false
-                }
-                SwipeToDismissBoxValue.Settled -> false
-            }
-        }
-    )
+            },
+            positionalThreshold = positionalThreshold
+        )
+    }
 
     SwipeToDismissBox(
         state = dismissState,

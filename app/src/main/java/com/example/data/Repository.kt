@@ -592,6 +592,10 @@ class Repository(
         customListDao.deleteCustomListTitleById(id)
     }
 
+    suspend fun restoreCustomListTitle(title: DbCustomListTitle) = withContext(Dispatchers.IO) {
+        customListDao.insertCustomListTitle(title)
+    }
+
     suspend fun updateCustomListTitleOrder(id: Int, newOrderIndex: Int) = withContext(Dispatchers.IO) {
         customListDao.updateCustomListTitleOrder(id, newOrderIndex)
     }

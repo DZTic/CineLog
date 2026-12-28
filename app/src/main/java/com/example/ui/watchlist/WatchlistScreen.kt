@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.CineTitle
 import com.example.data.DbWatchlist
 import com.example.data.TitleType
@@ -59,7 +60,7 @@ import com.example.ui.components.SagaCard
 import com.example.ui.components.TitleCard
 import com.example.ui.components.TypeBadge
 import com.example.ui.components.ViewModeToggle
-import com.example.ui.components.groupBySaga
+import com.example.ui.components.rememberUndoSnackbarController
 import com.example.util.DateFormatter
 import java.util.Locale
 
@@ -81,6 +82,9 @@ fun WatchlistScreen(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.watchlistRefreshing.collectAsStateWithLifecycle()
     val pullToRefreshState = rememberPullToRefreshState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val undoSnackbar = rememberUndoSnackbarController(snackbarHostState)
+    val removedMessage = stringResource(R.string.watchlist_removed)
 
     // Backfill en arrière-plan : les entrées sans métadonnées sont enrichies
     // depuis l'API au premier affichage de l'écran.
@@ -104,6 +108,7 @@ fun WatchlistScreen(
                 )
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         modifier = modifier
     ) { innerPadding ->
         PullToRefreshBox(
@@ -275,7 +280,13 @@ fun WatchlistScreen(
                                                 )
                                             } else {
                                                 SwipeToDismissContainer(
-                                                    onDelete = { viewModel.removeFromWatchlist(display.item.titleId) },
+                                                    onDelete = {
+                                                        val entry = display.item
+                                                        viewModel.removeFromWatchlist(entry.titleId)
+                                                        undoSnackbar.show(removedMessage.format(entry.titleName)) {
+                                                            viewModel.restoreToWatchlist(entry)
+                                                        }
+                                                    },
                                                     cornerRadius = 8.dp
                                                 ) {
                                                     WatchlistRow(

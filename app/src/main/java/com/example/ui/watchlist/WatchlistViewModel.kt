@@ -323,6 +323,17 @@ class WatchlistViewModel(
         }
     }
 
+    /** Puts back an entry removed by mistake, with its original date and metadata (#182). */
+    fun restoreToWatchlist(entry: DbWatchlist) {
+        viewModelScope.launch {
+            try {
+                repository.addToWatchlist(entry)
+            } catch (e: Exception) {
+                Log.e(tag, "Error restoring to watchlist: ${e.localizedMessage}")
+            }
+        }
+    }
+
     private val _watchlistRefreshing = MutableStateFlow(false)
     val watchlistRefreshing: StateFlow<Boolean> = _watchlistRefreshing.asStateFlow()
 
