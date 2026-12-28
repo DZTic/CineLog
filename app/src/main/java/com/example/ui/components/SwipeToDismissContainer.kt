@@ -26,17 +26,23 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+/**
+ * @param requiresConfirmation set it when [onDelete] only opens a confirmation dialog: the item
+ * then slides back into place instead of staying off screen if the user cancels (#177).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SwipeToDismissContainer(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    requiresConfirmation: Boolean = false,
     onSecondaryAction: (() -> Unit)? = null,
     secondaryIcon: ImageVector = Icons.Default.Edit,
     cornerRadius: Dp = 8.dp,
     content: @Composable () -> Unit
 ) {
     val currentOnDelete by rememberUpdatedState(onDelete)
+    val currentRequiresConfirmation by rememberUpdatedState(requiresConfirmation)
     val currentOnSecondaryAction by rememberUpdatedState(onSecondaryAction)
 
     val dismissState = rememberSwipeToDismissBoxState(
@@ -44,7 +50,7 @@ fun SwipeToDismissContainer(
             when (dismissValue) {
                 SwipeToDismissBoxValue.StartToEnd -> {
                     currentOnDelete()
-                    true
+                    !currentRequiresConfirmation
                 }
                 SwipeToDismissBoxValue.EndToStart -> {
                     currentOnSecondaryAction?.invoke()

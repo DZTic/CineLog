@@ -639,6 +639,7 @@ fun DetailScreen(
                         items(logs, key = { it.id }) { log ->
                             SwipeToDismissContainer(
                                 onDelete = { logToDelete = log },
+                                requiresConfirmation = true,
                                 onSecondaryAction = { onEditLogClick(title, log) },
                                 secondaryIcon = Icons.Default.Edit,
                                 cornerRadius = 12.dp
