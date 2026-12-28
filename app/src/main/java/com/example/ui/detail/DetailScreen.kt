@@ -72,6 +72,7 @@ fun DetailScreen(
 
     val watchlist by viewModel.allWatchlist.collectAsStateWithLifecycle()
     val collectionTitles by viewModel.collectionTitles.collectAsStateWithLifecycle()
+    val collectionTitlesToAdd by viewModel.collectionTitlesToAdd.collectAsStateWithLifecycle()
     val seasonProgress by viewModel.currentSeasonProgress.collectAsStateWithLifecycle()
     val isInWatchlist = remember(watchlist, titleId) {
         watchlist.any { it.titleId == titleId }
@@ -426,23 +427,25 @@ fun DetailScreen(
                                             )
                                         }
                                     }
-                                    TextButton(
-                                        onClick = {
-                                            viewModel.addAllToWatchlist(collectionTitles)
-                                            Toast.makeText(
-                                                context,
-                                                "Saga ajoutée à la Watchlist",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                    if (collectionTitlesToAdd.isNotEmpty()) {
+                                        TextButton(
+                                            onClick = {
+                                                viewModel.addAllToWatchlist(collectionTitlesToAdd)
+                                                Toast.makeText(
+                                                    context,
+                                                    "Saga ajoutée à la Watchlist",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Tout ajouter", fontSize = 13.sp)
                                         }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.PlaylistAdd,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Tout ajouter", fontSize = 13.sp)
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))

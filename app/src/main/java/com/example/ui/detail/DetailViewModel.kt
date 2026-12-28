@@ -31,6 +31,15 @@ class DetailViewModel(
     private val _collectionTitles = MutableStateFlow<List<CineTitle>>(emptyList())
     val collectionTitles: StateFlow<List<CineTitle>> = _collectionTitles.asStateFlow()
 
+    /** Saga titles "Tout ajouter" would add: neither watched nor in the watchlist yet (#166). */
+    val collectionTitlesToAdd: StateFlow<List<CineTitle>> =
+        combine(_collectionTitles, repository.allWatchlist, repository.allLogs) { titles, watchlist, logs ->
+            if (titles.isEmpty()) return@combine emptyList()
+            val excludedIds = watchlist.mapTo(HashSet()) { it.titleId }
+            logs.mapTo(excludedIds) { it.titleId }
+            titles.filterNot { it.id in excludedIds }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _currentSeasonProgress = MutableStateFlow<Map<Int, SeasonStatus>>(emptyMap())
     val currentSeasonProgress: StateFlow<Map<Int, SeasonStatus>> = _currentSeasonProgress.asStateFlow()
 

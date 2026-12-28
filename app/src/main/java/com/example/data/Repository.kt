@@ -483,9 +483,11 @@ class Repository(
         )
     }
 
+    /** Adds the titles that are neither watched nor already in the watchlist (#166). */
     suspend fun addAllToWatchlist(titles: List<CineTitle>) = withContext(Dispatchers.IO) {
         if (titles.isEmpty()) return@withContext
-        val items = titles.map { title ->
+        val watchedIds = getWatchedTitleIds()
+        val items = titles.filterNot { it.id in watchedIds }.map { title ->
             DbWatchlist(
                 titleId = title.id,
                 titleType = title.type.name,
