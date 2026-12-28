@@ -142,6 +142,9 @@ interface SagaSizeDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: DbSagaSize)
+
+    @Query("DELETE FROM saga_size_cache")
+    suspend fun deleteAll()
 }
 
 @Dao

@@ -102,7 +102,8 @@ fun HomeScreen(
     }
 
     // Calculated Statistics
-    val totalWatched = logs.size
+    // Titles, not viewings: a rewatch must not count twice (#165).
+    val totalWatched = remember(logs) { logs.distinctBy { it.titleId }.size }
     val averageScore = remember(logs) {
         if (logs.isEmpty()) 0f else logs.map { it.note }.average().toFloat()
     }
@@ -134,6 +135,7 @@ fun HomeScreen(
     val displayItemsByType = remember(groupedLogs) {
         groupedLogs.mapValues { (_, logsForType) ->
             logsForType.groupBySaga(
+                titleId = { it.titleId },
                 collectionId = { it.collectionId },
                 collectionName = { it.collectionName },
                 posterUrl = { it.collectionPosterUrl }
@@ -469,7 +471,7 @@ fun HomeScreen(
                                             SagaCard(
                                                 name = group.collectionName,
                                                 posterUrl = group.posterUrl,
-                                                filmCount = group.items.size,
+                                                filmCount = watchedInSaga,
                                                 onClick = { onSagaClick(group.collectionId) },
                                                 modifier = Modifier.padding(vertical = 6.dp),
                                                 isComplete = isSagaComplete
@@ -479,7 +481,7 @@ fun HomeScreen(
                                             SagaActivityRow(
                                                 collectionName = group.collectionName,
                                                 posterUrl = group.posterUrl,
-                                                count = group.items.size,
+                                                count = watchedInSaga,
                                                 averageNote = group.items.map { it.note }.average().toFloat(),
                                                 latestDateVue = latest.dateVue,
                                                 onClick = { onSagaClick(group.collectionId) }

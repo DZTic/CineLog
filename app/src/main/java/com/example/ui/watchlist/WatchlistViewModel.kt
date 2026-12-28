@@ -246,6 +246,7 @@ class WatchlistViewModel(
 
         val displayItemsByType = groupedWatchlist.mapValues { (_, items) ->
             val grouped = items.groupBySaga(
+                titleId = { it.titleId },
                 collectionId = { it.collectionId },
                 collectionName = { it.collectionName },
                 posterUrl = { it.collectionPosterUrl }

@@ -27,20 +27,26 @@ sealed class GroupedDisplay<T> {
 
 /**
  * Groups a list of items by their TMDB saga (collection), when known.
- * Items with no collectionId are kept as standalone entries. The poster used
- * for a group is taken from the first item encountered in that group.
+ * Items with no collectionId are kept as standalone entries, and so are the
+ * items of a saga of which the list only holds one title, however many times
+ * it appears (#165). The poster used for a group is taken from the first item
+ * encountered in that group.
  *
  * Order is not guaranteed: callers should sort the result as needed for
  * their screen (e.g. by most recent date, by title, ...).
  */
 fun <T> List<T>.groupBySaga(
+    titleId: (T) -> String,
     collectionId: (T) -> Int?,
     collectionName: (T) -> String?,
     posterUrl: (T) -> String?
 ): List<GroupedDisplay<T>> {
-    val (withSaga, withoutSaga) = partition { collectionId(it) != null }
+    val titlesPerSaga = filter { collectionId(it) != null }
+        .groupBy({ collectionId(it) }, { titleId(it) })
+        .mapValues { (_, ids) -> ids.distinct().size }
+    val (grouped, standalone) = partition { (titlesPerSaga[collectionId(it)] ?: 0) >= 2 }
 
-    val groups = withSaga
+    val groups = grouped
         .groupBy { collectionId(it) }
         .map { (id, groupItems) ->
             val name = groupItems.firstNotNullOfOrNull { collectionName(it)?.takeIf(String::isNotBlank) }
@@ -55,7 +61,7 @@ fun <T> List<T>.groupBySaga(
             )
         }
 
-    val singles = withoutSaga.map { GroupedDisplay.Single(it) }
+    val singles = standalone.map { GroupedDisplay.Single(it) }
 
     return groups + singles
 }

@@ -31,6 +31,8 @@ class PreferenceManager(context: Context) {
         val KEY_HAS_DISMISSED_ONBOARDING = booleanPreferencesKey("has_dismissed_onboarding")
         /** Version of the title_meta_cache content; bumped when its mapping changes (#141). */
         val KEY_TITLE_META_VERSION = intPreferencesKey("title_meta_version")
+        /** Version of the saga_size_cache content; bumped when it must be computed again (#165). */
+        val KEY_SAGA_SIZE_VERSION = intPreferencesKey("saga_size_version")
         val KEY_SEARCH_HISTORY = stringPreferencesKey("search_history")
         val KEY_PINNED_SEARCHES = stringPreferencesKey("pinned_searches")
         val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
@@ -181,6 +183,10 @@ class PreferenceManager(context: Context) {
     suspend fun getTitleMetaVersion(): Int = preferencesFlow.map { it[KEY_TITLE_META_VERSION] ?: 0 }.first()
     suspend fun updateTitleMetaVersion(version: Int) {
         dataStore.edit { prefs -> prefs[KEY_TITLE_META_VERSION] = version }
+    }
+    suspend fun getSagaSizeVersion(): Int = preferencesFlow.map { it[KEY_SAGA_SIZE_VERSION] ?: 0 }.first()
+    suspend fun updateSagaSizeVersion(version: Int) {
+        dataStore.edit { prefs -> prefs[KEY_SAGA_SIZE_VERSION] = version }
     }
     suspend fun isDynamicColorEnabledAsync(): Boolean = dynamicColorFlow.first()
     suspend fun getAppLanguageAsync(): String = appLanguageFlow.first()
