@@ -47,6 +47,7 @@ Ce document définit les règles, conventions et directives architecturales que 
 - Toute modification du projet doit donner lieu à une pull request vers `main`, créée par l'agent sans attendre qu'on la lui demande, une fois le travail validé et poussé.
 - Si la PR de la branche est encore ouverte, y pousser les nouveaux commits ; si elle a déjà été fusionnée, en ouvrir une nouvelle.
 - Après chaque lot d'issues implémenté, une fois la CI de la PR entièrement verte, compiler l'APK release (`./gradlew assembleRelease`, jamais debug) sur le commit validé et l'envoyer à l'utilisateur sans attendre qu'il le demande. Pas de release tant qu'un test échoue.
+- Chaque release augmente la version dans `app/build.gradle.kts`, au sein de la PR du lot : `versionCode` de 1 (jamais réutilisé ni diminué), `versionName` en `MAJEUR.MINEUR.CORRECTIF` (mineur pour une nouveauté, correctif pour des corrections seules).
 
 ---
 
