@@ -130,6 +130,7 @@ class BackupExportTest {
         override fun getAll(): Flow<List<DbSagaSize>> = flowOf(emptyList())
         override suspend fun exists(collectionId: Int) = false
         override suspend fun upsert(entry: DbSagaSize) {}
+        override suspend fun deleteAll() {}
     }
 
     @Test

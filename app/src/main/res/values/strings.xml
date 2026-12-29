@@ -79,4 +79,8 @@
     <string name="settings_hide_ratings_title">Masquer les notes du public</string>
     <string name="settings_hide_ratings_description">Pour ne pas vous laisser influencer. Vos propres notes restent visibles.</string>
     <string name="detail_reveal_rating">Afficher la note</string>
+
+    <string name="action_undo">Annuler</string>
+    <string name="watchlist_removed">« %1$s » retiré de la watchlist</string>
+    <string name="list_title_removed">« %1$s » retiré de la liste</string>
 </resources>

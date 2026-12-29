@@ -49,6 +49,17 @@ class ListsViewModel(
         }
     }
 
+    /** Puts back a title removed by mistake, at its original position (#182). */
+    fun restoreTitleToCustomList(title: DbCustomListTitle) {
+        viewModelScope.launch {
+            try {
+                repository.restoreCustomListTitle(title)
+            } catch (e: Exception) {
+                Log.e(tag, "Error restoring item to custom list: ${e.localizedMessage}")
+            }
+        }
+    }
+
     fun reorderCustomListTitles(listId: Int, items: List<DbCustomListTitle>) {
         viewModelScope.launch {
             try {

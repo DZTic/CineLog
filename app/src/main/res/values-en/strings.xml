@@ -81,4 +81,8 @@
     <string name="settings_hide_ratings_title">Hide community ratings</string>
     <string name="settings_hide_ratings_description">So they don\'t influence you. Your own ratings stay visible.</string>
     <string name="detail_reveal_rating">Show rating</string>
+
+    <string name="action_undo">Undo</string>
+    <string name="watchlist_removed">“%1$s” removed from the watchlist</string>
+    <string name="list_title_removed">“%1$s” removed from the list</string>
 </resources>

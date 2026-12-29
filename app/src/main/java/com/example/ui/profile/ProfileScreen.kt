@@ -203,7 +203,8 @@ fun StatsOverviewPanel(
     watchlistCount: Int,
     modifier: Modifier = Modifier
 ) {
-    val totalCount = logs.size
+    // Titles, not viewings: rewatches have their own counter (#165).
+    val totalCount = remember(logs) { logs.distinctBy { it.titleId }.size }
     val averageScore = if (logs.isEmpty()) 0f else logs.map { it.note }.average().toFloat()
     val rewatchedCount = logs.count { it.revisionnage }
 
@@ -251,10 +252,12 @@ fun TypeDistributionCard(
     logs: List<DbLogEntry>,
     modifier: Modifier = Modifier
 ) {
-    val total = logs.size.toFloat()
-    val films = logs.count { it.titleType == TitleType.FILM.name }.toFloat()
-    val series = logs.count { it.titleType == TitleType.SERIE.name }.toFloat()
-    val animes = logs.count { it.titleType == TitleType.ANIME.name }.toFloat()
+    // Same unit as "Titres vus" above (#165).
+    val titles = remember(logs) { logs.distinctBy { it.titleId } }
+    val total = titles.size.toFloat()
+    val films = titles.count { it.titleType == TitleType.FILM.name }.toFloat()
+    val series = titles.count { it.titleType == TitleType.SERIE.name }.toFloat()
+    val animes = titles.count { it.titleType == TitleType.ANIME.name }.toFloat()
 
     val filmPercent = if (total > 0) films / total else 0f
     val seriesPercent = if (total > 0) series / total else 0f

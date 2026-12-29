@@ -7,6 +7,7 @@ import com.example.data.*
 import com.example.ui.CachedSaga
 import com.example.ui.CollectionViewMode
 import com.example.util.NetworkMonitor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -148,14 +149,23 @@ class HomeViewModel(
         }
     }
 
+    /** When each saga's size may be requested again; never while in progress or once known. */
+    private val nextSagaSizeRequest = mutableMapOf<Int, Long>()
+
+    /** Called every time a saga scrolls into view: only failures are retried, after a delay (#165). */
     fun ensureSagaSizeLoaded(collectionId: Int) {
-        if (sagaSizeCache.value.containsKey(collectionId)) return
+        val now = System.currentTimeMillis()
+        if (now < (nextSagaSizeRequest[collectionId] ?: 0L)) return
+        nextSagaSizeRequest[collectionId] = Long.MAX_VALUE
         viewModelScope.launch {
-            try {
+            val loaded = try {
                 repository.ensureSagaSizeCached(collectionId)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Log.e(tag, "Error caching saga size for $collectionId: ${e.localizedMessage}")
+                false
             }
+            if (!loaded) nextSagaSizeRequest[collectionId] = now + Repository.FAILED_RETRY_COOLDOWN_MS
         }
     }
 }

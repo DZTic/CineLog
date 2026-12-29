@@ -246,6 +246,7 @@ class WatchlistViewModel(
 
         val displayItemsByType = groupedWatchlist.mapValues { (_, items) ->
             val grouped = items.groupBySaga(
+                titleId = { it.titleId },
                 collectionId = { it.collectionId },
                 collectionName = { it.collectionName },
                 posterUrl = { it.collectionPosterUrl }
@@ -318,6 +319,17 @@ class WatchlistViewModel(
                 repository.removeFromWatchlist(titleId)
             } catch (e: Exception) {
                 Log.e(tag, "Error removing from watchlist: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    /** Puts back an entry removed by mistake, with its original date and metadata (#182). */
+    fun restoreToWatchlist(entry: DbWatchlist) {
+        viewModelScope.launch {
+            try {
+                repository.addToWatchlist(entry)
+            } catch (e: Exception) {
+                Log.e(tag, "Error restoring to watchlist: ${e.localizedMessage}")
             }
         }
     }

@@ -20,7 +20,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
@@ -280,7 +282,9 @@ class Repository(
     private val moshi: com.squareup.moshi.Moshi = com.squareup.moshi.Moshi.Builder().build(),
     private val backupTransactionRunner: com.example.data.repository.TransactionRunner = { block -> block() },
     /** Outlives every screen: background work that must not die with a ViewModel (#163). */
-    private val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    /** Replaces the network client in tests. */
+    private val tmdbApiOverride: TmdbApiService? = null
 ) {
     val logRepository = com.example.data.repository.LogRepository(logDao)
     val watchlistRepository = com.example.data.repository.WatchlistRepository(watchlistDao)
@@ -299,6 +303,8 @@ class Repository(
         const val STALE_META_REFRESH_BATCH = 30
         /** Bump when the content mapped into title_meta_cache changes (2: real directors, #141). */
         const val TITLE_META_VERSION = 2
+        /** Bump when cached saga sizes must be computed again (1: they missed one film, #165). */
+        const val SAGA_SIZE_VERSION = 1
         /** SQLite bind-variable limit on older Android versions (IN (...) queries). */
         private const val SQLITE_MAX_VARIABLES = 900
         const val FAILED_RETRY_COOLDOWN_MS = 5 * 60 * 1000L // 5 minutes
@@ -420,7 +426,7 @@ class Repository(
     }
 
     private val tmdbApi: TmdbApiService
-        get() = if (getTmdbKey().isEmpty()) tmdbProxyApi else tmdbDirectApi
+        get() = tmdbApiOverride ?: if (getTmdbKey().isEmpty()) tmdbProxyApi else tmdbDirectApi
 
     // ==========================================
     // LOCAL ROOM DATABASE QUERY FLOWS
@@ -586,6 +592,10 @@ class Repository(
         customListDao.deleteCustomListTitleById(id)
     }
 
+    suspend fun restoreCustomListTitle(title: DbCustomListTitle) = withContext(Dispatchers.IO) {
+        customListDao.insertCustomListTitle(title)
+    }
+
     suspend fun updateCustomListTitleOrder(id: Int, newOrderIndex: Int) = withContext(Dispatchers.IO) {
         customListDao.updateCustomListTitleOrder(id, newOrderIndex)
     }
@@ -734,18 +744,30 @@ class Repository(
                 .sortedBy { it.year }
                 .also { titles ->
                     titles.forEach { cacheCollectionInfo(it.id, collection.id, collection.name, posterUrl) }
-                    sagaSizeDao.upsert(DbSagaSize(collection.id, titles.size))
+                    // The whole saga, excluded title included (#165).
+                    sagaSizeDao.upsert(DbSagaSize(collection.id, collection.parts.size))
                 }
         }
 
     val sagaSizeCache: Flow<List<DbSagaSize>> = sagaSizeDao.getAll()
 
-    suspend fun ensureSagaSizeCached(collectionId: Int) {
-        withContext(Dispatchers.IO) {
-            if (sagaSizeDao.exists(collectionId)) return@withContext
-            val collection = fetchCollectionDetail(collectionId) ?: return@withContext
-            sagaSizeDao.upsert(DbSagaSize(collectionId, collection.parts.size))
+    private val sagaSizeResetMutex = Mutex()
+
+    /** Drops, once per install, the sizes stored one film short by earlier versions (#165). */
+    private suspend fun resetLegacySagaSizes() = sagaSizeResetMutex.withLock {
+        if (preferenceManager.getSagaSizeVersion() < SAGA_SIZE_VERSION) {
+            sagaSizeDao.deleteAll()
+            preferenceManager.updateSagaSizeVersion(SAGA_SIZE_VERSION)
         }
+    }
+
+    /** Returns false when the size is still unknown (e.g. offline). */
+    suspend fun ensureSagaSizeCached(collectionId: Int): Boolean = withContext(Dispatchers.IO) {
+        resetLegacySagaSizes()
+        if (sagaSizeDao.exists(collectionId)) return@withContext true
+        val collection = fetchCollectionDetail(collectionId) ?: return@withContext false
+        sagaSizeDao.upsert(DbSagaSize(collectionId, collection.parts.size))
+        true
     }
 
     data class SagaInfo(
@@ -1246,19 +1268,10 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
             .toList().sortedByDescending { it.second }.take(5)
 
         // Streak de visionnage (jours consécutifs avec au moins un log)
-        val cal = Calendar.getInstance()
-        val days = logs.map { log ->
-            cal.timeInMillis = log.dateVue
-            cal.set(Calendar.HOUR_OF_DAY, 0)
-            cal.set(Calendar.MINUTE, 0)
-            cal.set(Calendar.SECOND, 0)
-            cal.set(Calendar.MILLISECOND, 0)
-            cal.timeInMillis
-        }.distinct().sorted()
-
-        val (currentStreak, maxStreak) = computeStreaks(days)
+        val (currentStreak, maxStreak) = computeStreaks(logs.map { it.dateVue })
 
         // Année la plus productive (nombre de visionnages par année civile)
+        val cal = Calendar.getInstance()
         val mostProductiveYear = logs
             .groupingBy { log ->
                 cal.timeInMillis = log.dateVue
@@ -1295,27 +1308,6 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
             titlesWithMetadata = titlesWithMetadata,
             distinctTitles = distinctTitles.size
         )
-    }
-
-    // Calcule le streak courant et le streak max à partir d'une liste
-    // ordonnée de timestamps (minuit, normalisés).
-    private fun computeStreaks(days: List<Long>): Pair<Int, Int> {
-        if (days.isEmpty()) return 0 to 0
-        var current = 1
-        var max = 1
-        for (i in 1 until days.size) {
-            val diff = (days[i] - days[i - 1]) / (24 * 60 * 60 * 1000)
-            current = if (diff == 1L) current + 1 else 1
-            if (current > max) max = current
-        }
-        // Un streak "courant" n'est valide que si le dernier jour loggé est aujourd'hui ou hier
-        val today = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val lastDay = days.last()
-        val activeCurrent = if (today - lastDay <= 24L * 60 * 60 * 1000) current else 0
-        return activeCurrent to max
     }
 
     suspend fun exportBackupCsv(): String = backupRepository.exportBackupCsv()
