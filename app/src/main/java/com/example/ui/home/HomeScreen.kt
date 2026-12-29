@@ -41,12 +41,14 @@ import com.example.R
 import com.example.data.CineTitle
 import com.example.data.DbLogEntry
 import com.example.data.TitleType
+import com.example.data.UNRATED
+import com.example.data.averageNote
 import com.example.ui.home.HomeViewModel
 import com.example.ui.CollectionViewMode
 import com.example.ui.components.CollapsibleCategoryHeader
 import com.example.ui.components.EmptyState
 import com.example.ui.components.GroupedDisplay
-import com.example.ui.components.HalfStarRatingBar
+import com.example.ui.components.LogRating
 import com.example.ui.components.LocalSearchBar
 import com.example.ui.components.LocalShowCommunityRatings
 import com.example.ui.components.SagaCard
@@ -110,7 +112,7 @@ fun HomeScreen(
     // Titles, not viewings: a rewatch must not count twice (#165).
     val totalWatched = remember(logs) { logs.distinctBy { it.titleId }.size }
     val averageScore = remember(logs) {
-        if (logs.isEmpty()) 0f else logs.map { it.note }.average().toFloat()
+        logs.averageNote()
     }
     val watchlistCount = watchlist.size
 
@@ -276,7 +278,7 @@ fun HomeScreen(
                         modifier = Modifier.weight(1f)
                     )
                     StatCard(
-                        count = String.format("%.1f", averageScore),
+                        count = if (averageScore > UNRATED) String.format("%.1f", averageScore) else "–",
                         label = "Note Moy.",
                         icon = Icons.Default.Star,
                         tint = StarGold,
@@ -496,7 +498,7 @@ fun HomeScreen(
                                                 collectionName = group.collectionName,
                                                 posterUrl = group.posterUrl,
                                                 count = watchedInSaga,
-                                                averageNote = group.items.map { it.note }.average().toFloat(),
+                                                averageNote = group.items.averageNote(),
                                                 latestDateVue = latest.dateVue,
                                                 onClick = { onSagaClick(group.collectionId) }
                                             )
@@ -655,15 +657,7 @@ fun RecentActivityRow(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    HalfStarRatingBar(rating = log.note, starSize = 14.dp)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "${log.note} ★",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                        color = StarGold
-                    )
-                }
+                LogRating(note = log.note)
 
                 if (log.critique.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
@@ -703,7 +697,7 @@ fun SagaActivityRow(
             append("Saga ").append(collectionName)
             append(", ").append(filmCountText)
             append(", dernier vu le ").append(formattedDate)
-            append(", note moyenne ").append(String.format(Locale.FRENCH, "%.1f", averageNote))
+            if (averageNote > UNRATED) append(", note moyenne ").append(String.format(Locale.FRENCH, "%.1f", averageNote))
         }
     }
 
@@ -797,15 +791,7 @@ fun SagaActivityRow(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    HalfStarRatingBar(rating = averageNote, starSize = 14.dp)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "${String.format("%.1f", averageNote)} ★ moy.",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                        color = StarGold
-                    )
-                }
+                LogRating(note = averageNote, label = "${String.format("%.1f", averageNote)} ★ moy.")
 
                 Spacer(modifier = Modifier.height(4.dp))
 

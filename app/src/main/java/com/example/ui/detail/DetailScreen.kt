@@ -44,7 +44,7 @@ import com.example.data.SeasonStatus
 import com.example.data.TitleType
 import com.example.ui.detail.DetailViewModel
 import com.example.ui.components.SwipeToDismissContainer
-import com.example.ui.components.HalfStarRatingBar
+import com.example.ui.components.LogRating
 import com.example.ui.components.TypeBadge
 import com.example.ui.components.WatchedBadge
 import com.example.ui.theme.StarGold
@@ -806,15 +806,7 @@ fun LogItemRow(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                HalfStarRatingBar(rating = log.note, starSize = 16.dp)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "${log.note} ★",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                    color = StarGold
-                )
-            }
+            LogRating(note = log.note, starSize = 16.dp, textStyle = MaterialTheme.typography.bodyMedium)
 
             if (log.critique.isNotBlank()) {
                 var revealSpoiler by remember(log.id) { mutableStateOf(false) }

@@ -84,6 +84,10 @@
     <string name="onboarding_message">Tout fonctionne sans configuration. Si vous avez votre propre jeton d\'accès TMDB (v4), vous pouvez l\'ajouter dans les Paramètres.</string>
     <string name="onboarding_dismiss">Plus tard</string>
 
+    <string name="log_rating_label">Votre note (optionnel)</string>
+    <string name="log_unrated">Sans note</string>
+    <string name="log_rating_clear">Effacer la note</string>
+
     <string name="action_undo">Annuler</string>
     <string name="watchlist_removed">« %1$s » retiré de la watchlist</string>
     <string name="list_title_removed">« %1$s » retiré de la liste</string>

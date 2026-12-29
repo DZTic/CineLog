@@ -284,7 +284,8 @@ class Repository(
     /** Outlives every screen: background work that must not die with a ViewModel (#163). */
     private val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     /** Replaces the network client in tests. */
-    private val tmdbApiOverride: TmdbApiService? = null
+    private val tmdbApiOverride: TmdbApiService? = null,
+    private val jikanApiOverride: JikanApiService? = null
 ) {
     val logRepository = com.example.data.repository.LogRepository(logDao)
     val watchlistRepository = com.example.data.repository.WatchlistRepository(watchlistDao)
@@ -386,7 +387,7 @@ class Repository(
     }
 
     private val jikanApi: JikanApiService by lazy {
-        Retrofit.Builder()
+        jikanApiOverride ?: Retrofit.Builder()
             .baseUrl("https://api.jikan.moe/v4/")
             .client(jikanOkHttpClient)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
@@ -849,27 +850,34 @@ class Repository(
     suspend fun getUnwatchedTrendingOrPopular(
         type: TitleType,
         targetCount: Int = 20,
-        maxPagesToSearch: Int = 5
+        maxPagesToSearch: Int = 5,
+        onFallback: () -> Unit = {}
     ): List<CineTitle> = withContext(Dispatchers.IO) {
         collectUnwatchedPages(
             watchedIds = getWatchedTitleIds(),
             targetCount = targetCount,
             maxPages = maxPagesToSearch,
             pagesPerBatch = DISCOVER_PAGES_PER_BATCH
-        ) { page -> getTrendingOrPopularPaged(type, page = page) }
+        ) { page -> getTrendingOrPopularPaged(type, page, onFallback) }
     }
 
     /**
      * Carousel variant: never fails, falls back to the bundled static titles when every
      * network source is down. Paged lists use [fetchTrendingOrPopularPage] instead, so a
      * transient error surfaces as a retryable error rather than a fake end of list (#155).
+     * [onFallback] tells when static titles were used, so that they can be replaced later.
      */
-    suspend fun getTrendingOrPopularPaged(type: TitleType, page: Int = 1): List<CineTitle> = withContext(Dispatchers.IO) {
+    suspend fun getTrendingOrPopularPaged(
+        type: TitleType,
+        page: Int = 1,
+        onFallback: () -> Unit = {}
+    ): List<CineTitle> = withContext(Dispatchers.IO) {
         try {
             fetchTrendingOrPopularPage(type, page)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.e(tag, "Trending/popular ${type.name} page $page unavailable, using static titles: ${e.localizedMessage}")
+            onFallback()
             when (type) {
                 TitleType.FILM -> getFallbackFilmsPaged(page)
                 TitleType.SERIE -> getFallbackSeriesPaged(page)
@@ -1284,7 +1292,7 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
         if (logs.isEmpty()) return ProfileStats()
 
         val totalLogs = logs.size
-        val averageScore = logs.map { it.note }.average().toFloat()
+        val averageScore = logs.averageNote()
         val rewatchCount = logs.count { it.revisionnage }
 
         // Récupération des métadonnées disponibles (titres déjà chargés)
@@ -1323,7 +1331,7 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
         val monthlySeries = buildMonthlySeries(logs, months = 12)
 
         // Comparaison note perso vs. note communauté
-        val deltas = enriched.map { (log, meta) -> log.note - meta.voteAverage }
+        val deltas = enriched.filter { (log, _) -> log.isRated }.map { (log, meta) -> log.note - meta.voteAverage }
         val communityScoreDelta = if (deltas.isNotEmpty()) deltas.average().toFloat() else null
 
         // Temps total estimé (somme des runtimes des titres uniques)

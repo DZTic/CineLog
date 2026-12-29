@@ -1,6 +1,5 @@
 package com.example.ui.log
 
-import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,20 +12,24 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.CineTitle
 import com.example.data.DbLogEntry
+import com.example.data.UNRATED
 import com.example.ui.log.LogViewModel
 import com.example.ui.components.HalfStarRatingBar
 import com.example.util.DateFormatter
-import java.util.*
+import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,31 +44,22 @@ fun LogBottomSheet(
     val appContext = context.applicationContext
     val isEditing = existingLog != null
 
-    var rating by remember { mutableStateOf(existingLog?.note ?: 3.0f) }
-    var critiqueText by remember { mutableStateOf(existingLog?.critique ?: "") }
-    var isRevisionnage by remember { mutableStateOf(existingLog?.revisionnage ?: false) }
-    var isSpoiler by remember { mutableStateOf(existingLog?.spoiler ?: false) }
+    // Saveable: a rotation or a theme change used to lose everything typed here (#168).
+    var rating by rememberSaveable { mutableStateOf(existingLog?.note ?: UNRATED) }
+    var critiqueText by rememberSaveable { mutableStateOf(existingLog?.critique ?: "") }
+    var isRevisionnage by rememberSaveable { mutableStateOf(existingLog?.revisionnage ?: false) }
+    var isSpoiler by rememberSaveable { mutableStateOf(existingLog?.spoiler ?: false) }
+    var dateSelected by rememberSaveable { mutableStateOf(existingLog?.dateVue ?: System.currentTimeMillis()) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
 
-    // Date Picker Management
-    val calendar = remember {
-        Calendar.getInstance().apply {
-            existingLog?.let { timeInMillis = it.dateVue }
-        }
-    }
-    var dateSelected by remember { mutableStateOf(calendar.timeInMillis) }
-
-    val datePickerDialog = remember {
-        DatePickerDialog(
-            context,
-            { _, year, month, dayOfMonth ->
-                calendar.set(Calendar.YEAR, year)
-                calendar.set(Calendar.MONTH, month)
-                calendar.set(Calendar.DAY_OF_MONTH, dayOfMonth)
-                dateSelected = calendar.timeInMillis
+    if (showDatePicker) {
+        LogDatePickerDialog(
+            date = dateSelected,
+            onDatePicked = {
+                dateSelected = it
+                showDatePicker = false
             },
-            calendar.get(Calendar.YEAR),
-            calendar.get(Calendar.MONTH),
-            calendar.get(Calendar.DAY_OF_MONTH)
+            onDismiss = { showDatePicker = false }
         )
     }
 
@@ -114,7 +108,7 @@ fun LogBottomSheet(
 
                 // 1. Interactive Rating (Half Stars)
                 Text(
-                    text = "Votre Note",
+                    text = stringResource(R.string.log_rating_label),
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -130,11 +124,29 @@ fun LogBottomSheet(
                         modifier = Modifier.testTag("log_rating_selector")
                     )
                     Spacer(modifier = Modifier.width(16.dp))
-                    Text(
-                        text = "$rating ★",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    if (rating > UNRATED) {
+                        Text(
+                            text = "$rating ★",
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        IconButton(
+                            onClick = { rating = UNRATED },
+                            modifier = Modifier.testTag("btn_clear_rating")
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.log_rating_clear),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(R.string.log_unrated),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -151,7 +163,7 @@ fun LogBottomSheet(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { datePickerDialog.show() }
+                        .clickable { showDatePicker = true }
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -326,3 +338,44 @@ fun LogBottomSheet(
             }
     }
 }
+
+/** Day picker limited to today and before. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LogDatePickerDialog(
+    date: Long,
+    onDatePicked: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val today = remember { localDayToUtcMidnight(System.currentTimeMillis()) }
+    val currentYear = remember { Calendar.getInstance().get(Calendar.YEAR) }
+    val state = rememberDatePickerState(
+        // Entries saved in the future by earlier versions open on today.
+        initialSelectedDateMillis = localDayToUtcMidnight(date).coerceAtMost(today),
+        yearRange = FIRST_YEAR..currentYear,
+        selectableDates = remember(today, currentYear) {
+            object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= today
+                override fun isSelectableYear(year: Int) = year <= currentYear
+            }
+        }
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = { state.selectedDateMillis?.let { onDatePicked(withPickedDay(date, it)) } },
+                enabled = state.selectedDateMillis != null
+            ) {
+                Text(stringResource(android.R.string.ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        }
+    ) {
+        DatePicker(state = state)
+    }
+}
+
+private const val FIRST_YEAR = 1900

@@ -138,7 +138,11 @@ class LoadingStateTest {
         assertLoadsThenShows("home_loading", "Votre journal est vide") {
             HomeScreen(viewModel, onTitleClick = {}, onSagaClick = {}, onNavigateToDiscover = {})
         }
-        composeTestRule.waitUntil(5_000) { apiCalls.get() > 0 }
+        composeTestRule.waitUntil(5_000) {
+            // waitUntil alone does not run what is posted to the main thread.
+            composeTestRule.waitForIdle()
+            apiCalls.get() > 0
+        }
     }
 
     @Test
