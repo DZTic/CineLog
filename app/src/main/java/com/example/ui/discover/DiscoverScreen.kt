@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +42,7 @@ import androidx.paging.compose.itemKey
 import com.example.data.CineTitle
 import com.example.data.TitleType
 import com.example.ui.components.EmptyState
+import com.example.R
 import com.example.ui.components.SkeletonCarouselSection
 import com.example.ui.components.SkeletonDiscoverContent
 import com.example.ui.components.SkeletonDiscoverGrid
@@ -271,7 +273,7 @@ fun DiscoverScreen(
                                 modifier = Modifier.padding(24.dp)
                             ) {
                                 Text(
-                                    text = discoverError ?: "Erreur inconnue",
+                                    text = stringResource(discoverError ?: R.string.error_generic),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.error,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center

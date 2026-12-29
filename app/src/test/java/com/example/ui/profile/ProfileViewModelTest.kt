@@ -108,7 +108,7 @@ class ProfileViewModelTest {
         // The failing init block already runs here: runTest fails on any uncaught exception.
         val viewModel = createViewModel()
         backgroundScope.launch { viewModel.allLogs.collect {} }
-        viewModel.allLogs.first { it.isNotEmpty() }
+        viewModel.allLogs.first { !it.isNullOrEmpty() }
 
         viewModel.refreshProfile()
 

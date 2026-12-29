@@ -361,7 +361,7 @@ fun MainAppScaffold(
                                     IconButton(onClick = { navController.navigateFrom(entry, ScreenDestination.Settings) { launchSingleTop = true } }) {
                                         Icon(
                                             imageVector = Icons.Default.Settings,
-                                            contentDescription = "Paramètres de la clé API",
+                                            contentDescription = stringResource(R.string.nav_settings),
                                             tint = MaterialTheme.colorScheme.primary
                                         )
                                     }

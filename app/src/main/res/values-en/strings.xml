@@ -67,7 +67,7 @@
     <string name="action_retry">Retry</string>
     <string name="error_network">No connection. Check your network and try again.</string>
     <string name="error_rate_limited">Too many requests. Try again in a moment.</string>
-    <string name="error_unauthorized">The service refused access. Check the API key in Settings.</string>
+    <string name="error_unauthorized">The service refused access. Check your TMDB access token in Settings.</string>
     <string name="error_server">The service is not responding. Try again later.</string>
     <string name="error_generic">Something went wrong while loading.</string>
     <string name="detail_director">Directed by: %1$s</string>
@@ -81,6 +81,10 @@
     <string name="settings_hide_ratings_title">Hide community ratings</string>
     <string name="settings_hide_ratings_description">So they don\'t influence you. Your own ratings stay visible.</string>
     <string name="detail_reveal_rating">Show rating</string>
+
+    <string name="onboarding_title">Welcome to CinéLog!</string>
+    <string name="onboarding_message">Everything works without any setup. If you have your own TMDB access token (v4), you can add it in Settings.</string>
+    <string name="onboarding_dismiss">Later</string>
 
     <string name="action_undo">Undo</string>
     <string name="watchlist_removed">“%1$s” removed from the watchlist</string>

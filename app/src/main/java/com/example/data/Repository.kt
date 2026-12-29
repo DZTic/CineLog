@@ -319,6 +319,9 @@ class Repository(
         )
         private const val JIKAN_FAILURE_COOLDOWN_MS = 60_000L
         private const val DISCOVER_PAGES_PER_BATCH = 3
+        private const val WATCHLIST_BACKFILL_BATCH = 20
+        /** Stored when the service knows no release year for a title. */
+        const val UNKNOWN_YEAR = "N/A"
     }
 
     private val failedFetchCache = ConcurrentHashMap<String, Long>()
@@ -513,19 +516,54 @@ class Repository(
         watchlistDao.deleteFromWatchlist(titleId)
     }
 
-    suspend fun backfillWatchlistMetadata(titleId: String) = withContext(Dispatchers.IO) {
+    /**
+     * Fetches the year, genres and rating of watchlist entries saved without them. Results are
+     * written in batches: one write per title recomposed the whole grid each time (#186).
+     * Returns the ids that could not be loaded.
+     */
+    suspend fun backfillWatchlistMetadata(titleIds: List<String>): Set<String> = coroutineScope {
+        val failed = ConcurrentHashMap.newKeySet<String>()
+        // Separate queues: Jikan's slower quota must not hold back movies and series.
+        titleIds.partition { it.startsWith("anime_") }.toList().map { queue ->
+            async(Dispatchers.IO) {
+                queue.chunked(WATCHLIST_BACKFILL_BATCH).forEach { backfillWatchlistBatch(it, failed) }
+            }
+        }.awaitAll()
+        failed
+    }
+
+    private suspend fun backfillWatchlistBatch(titleIds: List<String>, failed: MutableSet<String>) {
+        val loaded = ConcurrentHashMap<String, WatchlistMetadata>()
+        val semaphore = Semaphore(3)
         try {
-            val detail = getTitleDetail(titleId)
-            val genres = detail.genres.takeIf { it.isNotEmpty() }?.joinToString(",")
-            val year = detail.year.takeIf { it.isNotBlank() } ?: "N/A"
-            watchlistDao.updateWatchlistMetadata(
-                titleId = titleId,
-                year = year,
-                genres = genres,
-                voteAverage = detail.voteAverage.takeIf { it > 0f }
-            )
-        } catch (e: Exception) {
-            Log.e(tag, "Error backfilling metadata for $titleId: ${e.localizedMessage}")
+            coroutineScope {
+                titleIds.forEach { titleId ->
+                    launch {
+                        semaphore.withPermit {
+                            try {
+                                // Same shared quota as the profile enrichment (#162).
+                                if (!titleId.startsWith("anime_") && getTmdbKey().isEmpty()) proxyEnrichRateLimiter.acquire()
+                                val detail = getTitleDetail(titleId)
+                                loaded[titleId] = WatchlistMetadata(
+                                    titleId = titleId,
+                                    year = detail.year.takeIf { it.isNotBlank() } ?: UNKNOWN_YEAR,
+                                    genres = detail.genres.takeIf { it.isNotEmpty() }?.joinToString(","),
+                                    voteAverage = detail.voteAverage.takeIf { it > 0f }
+                                )
+                            } catch (e: Exception) {
+                                if (e is CancellationException) throw e
+                                failed += titleId
+                                Log.w(tag, "Error backfilling metadata for $titleId: ${e.localizedMessage}")
+                            }
+                        }
+                    }
+                }
+            }
+        } finally {
+            // Keep what was already fetched even when the screen is closed meanwhile.
+            if (loaded.isNotEmpty()) withContext(NonCancellable) {
+                watchlistDao.updateWatchlistMetadataBatch(loaded.values.toList())
+            }
         }
     }
 

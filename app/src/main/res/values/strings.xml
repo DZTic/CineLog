@@ -65,7 +65,7 @@
     <string name="action_retry">Réessayer</string>
     <string name="error_network">Pas de connexion. Vérifiez votre réseau puis réessayez.</string>
     <string name="error_rate_limited">Trop de requêtes. Réessayez dans un instant.</string>
-    <string name="error_unauthorized">Accès refusé par le service. Vérifiez la clé API dans les Paramètres.</string>
+    <string name="error_unauthorized">Accès refusé par le service. Vérifiez votre jeton d\'accès TMDB dans les Paramètres.</string>
     <string name="error_server">Le service ne répond pas. Réessayez plus tard.</string>
     <string name="error_generic">Une erreur est survenue lors du chargement.</string>
     <string name="detail_director">Réalisation : %1$s</string>
@@ -79,6 +79,10 @@
     <string name="settings_hide_ratings_title">Masquer les notes du public</string>
     <string name="settings_hide_ratings_description">Pour ne pas vous laisser influencer. Vos propres notes restent visibles.</string>
     <string name="detail_reveal_rating">Afficher la note</string>
+
+    <string name="onboarding_title">Bienvenue sur CinéLog !</string>
+    <string name="onboarding_message">Tout fonctionne sans configuration. Si vous avez votre propre jeton d\'accès TMDB (v4), vous pouvez l\'ajouter dans les Paramètres.</string>
+    <string name="onboarding_dismiss">Plus tard</string>
 
     <string name="action_undo">Annuler</string>
     <string name="watchlist_removed">« %1$s » retiré de la watchlist</string>

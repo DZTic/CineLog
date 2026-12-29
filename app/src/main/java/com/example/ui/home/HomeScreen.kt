@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.CineTitle
 import com.example.data.DbLogEntry
 import com.example.data.TitleType
@@ -49,6 +50,7 @@ import com.example.ui.components.HalfStarRatingBar
 import com.example.ui.components.LocalSearchBar
 import com.example.ui.components.LocalShowCommunityRatings
 import com.example.ui.components.SagaCard
+import com.example.ui.components.SkeletonHomeContent
 import com.example.ui.components.TitleCard
 import com.example.ui.components.TypeBadge
 import com.example.ui.components.ViewModeToggle
@@ -68,8 +70,11 @@ fun HomeScreen(
     onNavigateToSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val logsRaw by viewModel.allLogs.collectAsStateWithLifecycle()
-    val watchlist by viewModel.allWatchlist.collectAsStateWithLifecycle()
+    val loadedLogs by viewModel.allLogs.collectAsStateWithLifecycle()
+    val loadedWatchlist by viewModel.allWatchlist.collectAsStateWithLifecycle()
+    val isLoading = loadedLogs == null || loadedWatchlist == null
+    val logsRaw = loadedLogs.orEmpty()
+    val watchlist = loadedWatchlist.orEmpty()
     val collectionCache by viewModel.collectionCache.collectAsStateWithLifecycle()
     val sagaSizeCache by viewModel.sagaSizeCache.collectAsStateWithLifecycle()
     val viewMode by viewModel.homeViewMode.collectAsStateWithLifecycle()
@@ -187,7 +192,7 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            if (apiKey.isEmpty() && !hasDismissedOnboarding) {
+            if (apiKey?.isEmpty() == true && hasDismissedOnboarding == false) {
                 item(span = { GridItemSpan(columnCount) }) {
                     Card(
                         modifier = Modifier
@@ -214,13 +219,13 @@ fun HomeScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Bienvenue sur CinéLog !",
+                                    text = stringResource(R.string.onboarding_title),
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Pour un accès complet et sans restriction à la recherche de films et séries, pensez à configurer votre clé API TMDB dans les Paramètres.",
+                                text = stringResource(R.string.onboarding_message),
                                 style = MaterialTheme.typography.bodyMedium
                             )
                             Spacer(modifier = Modifier.height(12.dp))
@@ -229,7 +234,7 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.End
                             ) {
                                 TextButton(onClick = { viewModel.dismissOnboarding() }) {
-                                    Text("Plus tard")
+                                    Text(stringResource(R.string.onboarding_dismiss))
                                 }
                                 if (onNavigateToSettings != null) {
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -237,13 +242,22 @@ fun HomeScreen(
                                         onClick = onNavigateToSettings,
                                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                                     ) {
-                                        Text("Paramètres", color = MaterialTheme.colorScheme.onPrimary)
+                                        Text(stringResource(R.string.nav_settings), color = MaterialTheme.colorScheme.onPrimary)
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            // Neither the counters nor "journal vide" (which requests suggestions) before Room
+            // has answered (#180).
+            if (isLoading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    SkeletonHomeContent(modifier = Modifier.testTag("home_loading"))
+                }
+                return@LazyVerticalGrid
             }
 
             // Stats Panel
@@ -319,7 +333,7 @@ fun HomeScreen(
                     LaunchedEffect(Unit) {
                         viewModel.loadSuggestionsIfNeeded()
                     }
-                    val isFirstLaunch = watchlist.isEmpty() && !hasDismissedOnboarding
+                    val isFirstLaunch = watchlist.isEmpty() && hasDismissedOnboarding == false
                     val emptyMessage = if (isFirstLaunch) {
                         "Bienvenue sur CineLog ! Votre journal est vide. Explorez nos suggestions ci-dessous ou recherchez vos œuvres préférées."
                     } else {
