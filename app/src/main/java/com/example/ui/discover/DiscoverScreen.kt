@@ -82,6 +82,7 @@ fun DiscoverScreen(
         topAnime.filter { it.id !in watchedTitleIds }
     }
 
+    val settledSearch by viewModel.settledSearch.collectAsStateWithLifecycle()
     val searchPagingItems = viewModel.searchPagingFlow.collectAsLazyPagingItems()
     val discoverPagingItems = viewModel.discoverPagingFlow.collectAsLazyPagingItems()
 
@@ -204,7 +205,10 @@ fun DiscoverScreen(
                         .weight(1f)
                 ) {
                     val refreshState = searchPagingItems.loadState.refresh
-                    if (refreshState is LoadState.Loading) {
+                    // Typed but not searched yet: neither "nothing found" nor an older error (#178).
+                    val isPending = settledSearch != SearchRequest(query.trim(), selectedFilter)
+                    val hasResults = searchPagingItems.itemCount > 0
+                    if (refreshState is LoadState.Loading || (isPending && !hasResults)) {
                         CircularProgressIndicator(
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.align(Alignment.Center)
@@ -252,18 +256,21 @@ fun DiscoverScreen(
                 }
             } else {
                 PullToRefreshBox(
-                    isRefreshing = discoverLoading,
-                    onRefresh = { viewModel.loadDiscoverContent() },
+                    // The carousels are not on screen while a category is selected (#178).
+                    isRefreshing = if (selectedFilter == null) {
+                        discoverLoading
+                    } else {
+                        discoverPagingItems.loadState.refresh is LoadState.Loading
+                    },
+                    onRefresh = {
+                        if (selectedFilter == null) viewModel.loadDiscoverContent() else discoverPagingItems.refresh()
+                    },
                     state = pullToRefreshState,
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    if (discoverLoading) {
-                        if (selectedFilter == null) {
-                            SkeletonDiscoverContent()
-                        } else {
-                            SkeletonDiscoverGrid()
-                        }
-                    } else if (discoverError != null) {
+                    if (selectedFilter == null && discoverLoading) {
+                        SkeletonDiscoverContent()
+                    } else if (selectedFilter == null && discoverError != null) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center

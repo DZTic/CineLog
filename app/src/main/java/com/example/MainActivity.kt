@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +61,8 @@ import com.example.ui.home.HomeViewModel
 import com.example.ui.lists.ListsScreen
 import com.example.ui.lists.ListsViewModel
 import com.example.ui.log.LogBottomSheet
+import com.example.ui.log.LogEntrySaver
+import com.example.ui.log.LogTitleSaver
 import com.example.ui.log.LogViewModel
 import com.example.ui.profile.ProfileScreen
 import com.example.ui.profile.ProfileViewModel
@@ -228,9 +231,9 @@ fun MainAppScaffold(
         .let { if (it is kotlinx.coroutines.flow.Flow<*>) (it as kotlinx.coroutines.flow.Flow<Boolean>).collectAsStateWithLifecycle(initialValue = true) else it as State<Boolean> }
 
     // Logging sheet dialog trigger state
-    var loggingTitle by remember { mutableStateOf<CineTitle?>(null) }
+    var loggingTitle by rememberSaveable(stateSaver = LogTitleSaver) { mutableStateOf<CineTitle?>(null) }
     // When non-null, the Log dialog opens pre-filled to edit this existing entry instead of creating a new one
-    var editingLog by remember { mutableStateOf<DbLogEntry?>(null) }
+    var editingLog by rememberSaveable(stateSaver = LogEntrySaver) { mutableStateOf<DbLogEntry?>(null) }
 
     // Core 4 Tab Routes for Bottom Navigation (Material Design 3-5 tabs guideline)
     val bottomNavItems = listOf(

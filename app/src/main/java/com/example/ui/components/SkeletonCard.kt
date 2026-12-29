@@ -25,12 +25,15 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 
@@ -38,15 +41,23 @@ import androidx.compose.ui.unit.dp
 // Shimmer brush helper
 // ---------------------------------------------------------------------------
 
+/** Animation partagee par tous les blocs d'un meme squelette, voir [rememberShimmer]. */
+@Stable
+class Shimmer internal constructor(
+    internal val offset: State<Float>,
+    internal val colors: List<Color>
+)
+
 /**
- * Retourne un [Brush] anime en degrade horizontal (shimmer) qui se deplace
- * en continu de gauche a droite, donnant l'illusion d'une lumiere qui balaie
- * le squelette de contenu.
+ * Degrade horizontal qui se deplace en continu de gauche a droite, donnant l'illusion d'une
+ * lumiere qui balaie le squelette de contenu.
  */
 @Composable
-fun shimmerBrush(): Brush {
+fun rememberShimmer(): Shimmer {
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val translateAnim by transition.animateFloat(
+    // Not read here: reading it during composition recomposed the whole skeleton on every
+    // frame. Only Modifier.shimmer reads it, while drawing (#175).
+    val offset = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1000f,
         animationSpec = infiniteRepeatable(
@@ -60,16 +71,15 @@ fun shimmerBrush(): Brush {
     // surfaceVariant, which is the background of the list rows.
     val surface = MaterialTheme.colorScheme.surfaceVariant
     val content = MaterialTheme.colorScheme.onSurfaceVariant
-    val colors = remember(surface, content) {
+    return remember(offset, surface, content) {
         val base = lerp(surface, content, 0.12f)
-        listOf(base, lerp(surface, content, 0.24f), base)
+        Shimmer(offset, listOf(base, lerp(surface, content, 0.24f), base))
     }
+}
 
-    return Brush.linearGradient(
-        colors = colors,
-        start = Offset(translateAnim - 300f, 0f),
-        end = Offset(translateAnim, 0f)
-    )
+private fun Modifier.shimmer(shimmer: Shimmer): Modifier = drawBehind {
+    val end = shimmer.offset.value
+    drawRect(Brush.linearGradient(shimmer.colors, start = Offset(end - 300f, 0f), end = Offset(end, 0f)))
 }
 
 // ---------------------------------------------------------------------------
@@ -83,7 +93,7 @@ fun shimmerBrush(): Brush {
 @Composable
 fun SkeletonTitleCard(
     modifier: Modifier = Modifier,
-    brush: Brush = shimmerBrush()
+    shimmer: Shimmer = rememberShimmer()
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
@@ -91,7 +101,7 @@ fun SkeletonTitleCard(
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(8.dp))
-                .background(brush)
+                .shimmer(shimmer)
         )
         Spacer(modifier = Modifier.height(6.dp))
         Box(
@@ -99,7 +109,7 @@ fun SkeletonTitleCard(
                 .fillMaxWidth(0.85f)
                 .height(12.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(brush)
+                .shimmer(shimmer)
         )
         Spacer(modifier = Modifier.height(4.dp))
         Box(
@@ -107,7 +117,7 @@ fun SkeletonTitleCard(
                 .fillMaxWidth(0.5f)
                 .height(10.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(brush)
+                .shimmer(shimmer)
         )
     }
 }
@@ -122,7 +132,7 @@ fun SkeletonTitleCard(
 @Composable
 fun SkeletonListRow(
     modifier: Modifier = Modifier,
-    brush: Brush = shimmerBrush()
+    shimmer: Shimmer = rememberShimmer()
 ) {
     Row(
         modifier = modifier
@@ -137,7 +147,7 @@ fun SkeletonListRow(
                 .width(50.dp)
                 .height(75.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(brush)
+                .shimmer(shimmer)
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -146,7 +156,7 @@ fun SkeletonListRow(
                     .fillMaxWidth(0.4f)
                     .height(10.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(brush)
+                    .shimmer(shimmer)
             )
             Spacer(modifier = Modifier.height(10.dp))
             Box(
@@ -154,7 +164,7 @@ fun SkeletonListRow(
                     .fillMaxWidth(0.75f)
                     .height(14.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(brush)
+                    .shimmer(shimmer)
             )
             Spacer(modifier = Modifier.height(6.dp))
             Box(
@@ -162,7 +172,7 @@ fun SkeletonListRow(
                     .fillMaxWidth(0.55f)
                     .height(10.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(brush)
+                    .shimmer(shimmer)
             )
         }
     }
@@ -179,7 +189,7 @@ fun SkeletonListRow(
 fun SkeletonCarouselSection(
     cardCount: Int = 5,
     modifier: Modifier = Modifier,
-    brush: Brush = shimmerBrush()
+    shimmer: Shimmer = rememberShimmer()
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Box(
@@ -188,7 +198,7 @@ fun SkeletonCarouselSection(
                 .width(140.dp)
                 .height(16.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(brush)
+                .shimmer(shimmer)
         )
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -197,7 +207,7 @@ fun SkeletonCarouselSection(
             modifier = Modifier.fillMaxWidth()
         ) {
             items(cardCount) {
-                SkeletonTitleCard(modifier = Modifier.width(110.dp), brush = brush)
+                SkeletonTitleCard(modifier = Modifier.width(110.dp), shimmer = shimmer)
             }
         }
     }
@@ -210,16 +220,16 @@ fun SkeletonCarouselSection(
 fun SkeletonDiscoverContent(
     modifier: Modifier = Modifier
 ) {
-    val brush = shimmerBrush()
+    val shimmer = rememberShimmer()
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SkeletonCarouselSection(brush = brush)
-        SkeletonCarouselSection(brush = brush)
-        SkeletonCarouselSection(brush = brush)
+        SkeletonCarouselSection(shimmer = shimmer)
+        SkeletonCarouselSection(shimmer = shimmer)
+        SkeletonCarouselSection(shimmer = shimmer)
     }
 }
 
@@ -231,7 +241,7 @@ fun SkeletonDiscoverGrid(
     itemCount: Int = 9,
     modifier: Modifier = Modifier
 ) {
-    val brush = shimmerBrush()
+    val shimmer = rememberShimmer()
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         contentPadding = PaddingValues(16.dp),
@@ -241,7 +251,7 @@ fun SkeletonDiscoverGrid(
         modifier = modifier.fillMaxSize()
     ) {
         items(itemCount) {
-            SkeletonTitleCard(brush = brush)
+            SkeletonTitleCard(shimmer = shimmer)
         }
     }
 }
@@ -259,13 +269,13 @@ fun SkeletonHomeContent(
     itemCount: Int = 5,
     modifier: Modifier = Modifier
 ) {
-    val brush = shimmerBrush()
+    val shimmer = rememberShimmer()
     Column(modifier = modifier.fillMaxWidth()) {
         Spacer(modifier = Modifier.height(16.dp))
-        SkeletonStatCard(height = 100, brush = brush)
+        SkeletonStatCard(height = 100, shimmer = shimmer)
         Spacer(modifier = Modifier.height(16.dp))
         repeat(itemCount) {
-            SkeletonListRow(brush = brush)
+            SkeletonListRow(shimmer = shimmer)
         }
     }
 }
@@ -282,7 +292,7 @@ fun SkeletonWatchlistGrid(
     itemCount: Int = 9,
     modifier: Modifier = Modifier
 ) {
-    val brush = shimmerBrush()
+    val shimmer = rememberShimmer()
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         contentPadding = PaddingValues(16.dp),
@@ -292,7 +302,7 @@ fun SkeletonWatchlistGrid(
         modifier = modifier.fillMaxSize()
     ) {
         items(itemCount) {
-            SkeletonTitleCard(brush = brush)
+            SkeletonTitleCard(shimmer = shimmer)
         }
     }
 }
@@ -305,14 +315,14 @@ fun SkeletonWatchlistList(
     itemCount: Int = 6,
     modifier: Modifier = Modifier
 ) {
-    val brush = shimmerBrush()
+    val shimmer = rememberShimmer()
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
         repeat(itemCount) {
-            SkeletonListRow(brush = brush)
+            SkeletonListRow(shimmer = shimmer)
         }
     }
 }
@@ -328,14 +338,14 @@ fun SkeletonWatchlistList(
 fun SkeletonStatCard(
     height: Int = 100,
     modifier: Modifier = Modifier,
-    brush: Brush = shimmerBrush()
+    shimmer: Shimmer = rememberShimmer()
 ) {
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(brush)
+            .shimmer(shimmer)
     )
 }
 
@@ -346,16 +356,16 @@ fun SkeletonStatCard(
 fun SkeletonProfileContent(
     modifier: Modifier = Modifier
 ) {
-    val brush = shimmerBrush()
+    val shimmer = rememberShimmer()
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SkeletonStatCard(height = 100, brush = brush)
-        SkeletonStatCard(height = 120, brush = brush)
-        SkeletonStatCard(height = 200, brush = brush)
-        SkeletonStatCard(height = 220, brush = brush)
+        SkeletonStatCard(height = 100, shimmer = shimmer)
+        SkeletonStatCard(height = 120, shimmer = shimmer)
+        SkeletonStatCard(height = 200, shimmer = shimmer)
+        SkeletonStatCard(height = 220, shimmer = shimmer)
     }
 }

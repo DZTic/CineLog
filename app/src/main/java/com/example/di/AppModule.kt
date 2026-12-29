@@ -83,7 +83,7 @@ val repositoryModule = module {
 
 val viewModelModule = module {
     viewModel { HomeViewModel(repository = get(), preferenceManager = get(), networkMonitor = get()) }
-    viewModel { DiscoverViewModel(repository = get(), networkMonitor = get()) }
+    viewModel { DiscoverViewModel(repository = get(), networkMonitor = get(), savedStateHandle = get()) }
     viewModel { SearchViewModel(repository = get(), preferenceManager = get()) }
     viewModel { WatchlistViewModel(repository = get(), preferenceManager = get()) }
     viewModel { ListsViewModel(repository = get()) }

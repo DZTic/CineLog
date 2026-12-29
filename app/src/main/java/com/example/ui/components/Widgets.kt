@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -50,8 +52,10 @@ import androidx.compose.ui.semantics.semantics
 import java.util.Locale
 
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.CineTitle
 import com.example.data.TitleType
+import com.example.data.UNRATED
 import com.example.ui.theme.CinemaPrimary
 import com.example.ui.theme.CinemaSecondary
 import com.example.ui.theme.CinemaTertiary
@@ -205,6 +209,35 @@ fun HalfStarRatingBar(
           }
       }
   }
+
+/** A viewing's stars and value, or "not rated": five empty stars would read as a 0 (#168). */
+@Composable
+fun LogRating(
+    note: Float,
+    modifier: Modifier = Modifier,
+    starSize: Dp = 14.dp,
+    textStyle: TextStyle = MaterialTheme.typography.bodySmall,
+    label: String = "$note ★"
+) {
+    if (note <= UNRATED) {
+        Text(
+            text = stringResource(R.string.log_unrated),
+            style = textStyle,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = modifier
+        )
+        return
+    }
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        HalfStarRatingBar(rating = note, starSize = starSize)
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = textStyle.copy(fontWeight = FontWeight.Bold),
+            color = StarGold
+        )
+    }
+}
 
 /**
  * Carte de titre pour afficher une affiche de film, série, anime sous forme de grille.

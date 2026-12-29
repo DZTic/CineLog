@@ -23,7 +23,7 @@ data class DbLogEntry(
     val titleName: String,
     val titlePosterUrl: String?,
     val dateVue: Long,         // timestamp in ms
-    val note: Float,           // 0.5 to 5.0
+    val note: Float,           // 0.5 to 5.0, or UNRATED
     val critique: String,
     val revisionnage: Boolean,
     val spoiler: Boolean,
@@ -31,6 +31,15 @@ data class DbLogEntry(
     val collectionName: String? = null,
     val collectionPosterUrl: String? = null
 )
+
+/** [DbLogEntry.note] of a viewing logged without a rating: left out of every average (#168). */
+const val UNRATED = 0f
+
+val DbLogEntry.isRated: Boolean get() = note > UNRATED
+
+/** Average of the rated viewings, or [UNRATED] when there is none. */
+fun List<DbLogEntry>.averageNote(): Float =
+    filter { it.isRated }.map { it.note }.average().let { if (it.isNaN()) UNRATED else it.toFloat() }
 
 @Immutable
 @JsonClass(generateAdapter = true)

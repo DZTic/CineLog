@@ -9,7 +9,7 @@ data class MonthPoint(
     val year: Int,
     val month: Int,
     val count: Int,
-    /** Average rating of the month's logs, 0 when there is none. */
+    /** Average of the month's rated logs, 0 when there is none. */
     val averageScore: Float
 ) {
     /** Noon on the 1st of the month: a safe timestamp to format the month's name. */
@@ -47,7 +47,7 @@ fun buildMonthlySeries(
             year = year,
             month = month,
             count = monthLogs.size,
-            averageScore = if (monthLogs.isEmpty()) 0f else monthLogs.map { it.note }.average().toFloat()
+            averageScore = monthLogs.averageNote()
         )
     }
 }

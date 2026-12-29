@@ -1,8 +1,11 @@
 package com.example.ui.discover
 
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.LoadState
+import androidx.paging.LoadStates
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
@@ -18,12 +21,18 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
+
+/** What a search was launched for. */
+data class SearchRequest(val query: String, val filter: TitleType?)
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class DiscoverViewModel(
     private val repository: Repository,
-    private val networkMonitor: NetworkMonitor? = null
+    private val networkMonitor: NetworkMonitor? = null,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
     private val tag = "DiscoverViewModel"
 
@@ -46,10 +55,13 @@ class DiscoverViewModel(
     private val _topAnime = MutableStateFlow<List<CineTitle>>(emptyList())
     val topAnime: StateFlow<List<CineTitle>> = _topAnime.asStateFlow()
 
-    private val _searchQuery = MutableStateFlow("")
+    // Both also in the SavedStateHandle: they were lost with the process (#178).
+    private val _searchQuery = MutableStateFlow(savedStateHandle[KEY_QUERY] ?: "")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    private val _selectedFilter = MutableStateFlow<TitleType?>(null)
+    private val _selectedFilter = MutableStateFlow(
+        savedStateHandle.get<String>(KEY_FILTER)?.let { TitleType.parseOrNull(it) }
+    )
     val selectedFilter: StateFlow<TitleType?> = _selectedFilter.asStateFlow()
 
     val allWatchlist: StateFlow<List<DbWatchlist>> = repository.allWatchlist
@@ -62,13 +74,23 @@ class DiscoverViewModel(
         .map { list -> list.associate { it.titleId to CachedSaga(it.collectionId, it.collectionName, it.collectionPosterUrl) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
+    /**
+     * The request [searchPagingFlow] currently answers. While it differs from what is typed, the
+     * results on screen are not those of the typed text, and an empty list means nothing.
+     */
+    private val _settledSearch = MutableStateFlow<SearchRequest?>(null)
+    val settledSearch: StateFlow<SearchRequest?> = _settledSearch.asStateFlow()
+
     val searchPagingFlow: Flow<PagingData<CineTitle>> = combine(_searchQuery, _selectedFilter) { query, filter ->
-        Pair(query.trim(), filter)
+        SearchRequest(query.trim(), filter)
     }
         .debounce(350)
-        .flatMapLatest { (query, filter) ->
-            if (query.length < 2) {
-                flowOf(PagingData.empty())
+        // "star" then "star ": same request, already answered (#178).
+        .distinctUntilChanged()
+        .flatMapLatest { request ->
+            val (query, filter) = request
+            val results = if (query.length < 2) {
+                emptyFlow()
             } else {
                 Pager(
                     config = PagingConfig(pageSize = 20, enablePlaceholders = false),
@@ -89,6 +111,11 @@ class DiscoverViewModel(
                     }
                 }
             }
+            // Drops the previous results first, so they are never taken for the new ones.
+            results.onStart {
+                emit(PagingData.empty(sourceLoadStates = SEARCH_STARTING))
+                _settledSearch.value = request
+            }
         }
         .cachedIn(viewModelScope)
 
@@ -105,6 +132,13 @@ class DiscoverViewModel(
         }
         .cachedIn(viewModelScope)
 
+    // Declared before init: the first load may already use them while the constructor runs.
+    private var discoverJob: Job? = null
+    private var animeJob: Job? = null
+
+    /** Types whose carousel shows titles bundled in the app, because every source failed. */
+    private val bundledTypes = ConcurrentHashMap.newKeySet<TitleType>()
+
     init {
         loadDiscoverContent()
         if (networkMonitor != null) {
@@ -113,7 +147,9 @@ class DiscoverViewModel(
                     .drop(1)
                     .filter { it }
                     .collect {
-                        loadDiscoverContent()
+                        // Coming back online must not reload what is already there (#178).
+                        if (tmdbNeedsReload()) loadFilmsAndSeries()
+                        if (animeNeedsReload()) loadAnime()
                     }
             }
         }
@@ -121,45 +157,64 @@ class DiscoverViewModel(
 
     fun setSearchQuery(query: String) {
         _searchQuery.value = query
+        savedStateHandle[KEY_QUERY] = query
     }
 
     fun setFilter(filter: TitleType?) {
         _selectedFilter.value = filter
+        savedStateHandle[KEY_FILTER] = filter?.name
     }
 
-    private var discoverJob: Job? = null
-    private var animeJob: Job? = null
-    private var loadGeneration = 0
+    private fun tmdbNeedsReload(): Boolean =
+        _discoverError.value != null || _discoverLoading.value ||
+            _trendingFilms.value.isEmpty() || _trendingSeries.value.isEmpty() ||
+            TitleType.FILM in bundledTypes || TitleType.SERIE in bundledTypes
+
+    private fun animeNeedsReload(): Boolean =
+        _animeLoading.value || _topAnime.value.isEmpty() || TitleType.ANIME in bundledTypes
+
+    private suspend fun loadTitles(type: TitleType): List<CineTitle> {
+        var usedBundledTitles = false
+        val titles = repository.getUnwatchedTrendingOrPopular(type, 20, onFallback = { usedBundledTitles = true })
+        if (usedBundledTitles) bundledTypes += type else bundledTypes -= type
+        return titles
+    }
 
     /**
      * Films et séries (TMDB) pilotent le squelette plein écran ; les animes (Jikan, souvent
      * lent ou injoignable) se chargent à part via [animeLoading] pour ne pas bloquer l'écran.
      */
     fun loadDiscoverContent() {
-        discoverJob?.cancel()
-        animeJob?.cancel()
-        val generation = ++loadGeneration
-        _discoverError.value = null
-        _discoverLoading.value = true
-        _animeLoading.value = true
+        loadFilmsAndSeries()
+        loadAnime()
+    }
 
+    private fun loadAnime() {
+        animeJob?.cancel()
+        _animeLoading.value = true
         animeJob = viewModelScope.launch {
             try {
-                _topAnime.value = repository.getUnwatchedTrendingOrPopular(TitleType.ANIME, 20)
+                _topAnime.value = loadTitles(TitleType.ANIME)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(tag, "Error loading top anime: ${e.localizedMessage}")
             } finally {
-                if (generation == loadGeneration) _animeLoading.value = false
+                // A job replaced by a newer one must not end its loading state.
+                if (coroutineContext.isActive) _animeLoading.value = false
             }
         }
+    }
 
+    private fun loadFilmsAndSeries() {
+        discoverJob?.cancel()
+        _discoverError.value = null
+        _discoverLoading.value = true
         discoverJob = viewModelScope.launch {
             try {
                 coroutineScope {
-                    launch { _trendingFilms.value = repository.getUnwatchedTrendingOrPopular(TitleType.FILM, 20) }
-                    launch { _trendingSeries.value = repository.getUnwatchedTrendingOrPopular(TitleType.SERIE, 20) }
+                    launch { _trendingFilms.value = loadTitles(TitleType.FILM) }
+                    launch { _trendingSeries.value = loadTitles(TitleType.SERIE) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -167,13 +222,23 @@ class DiscoverViewModel(
                 Log.e(tag, "Error loading discover content: ${e.localizedMessage}")
                 _discoverError.value = e.toUserMessageRes()
             } finally {
-                if (generation == loadGeneration) _discoverLoading.value = false
+                if (coroutineContext.isActive) _discoverLoading.value = false
             }
         }
     }
 
     fun performSearch(query: String, filter: TitleType? = null) {
-        _searchQuery.value = query
-        _selectedFilter.value = filter
+        setSearchQuery(query)
+        setFilter(filter)
+    }
+
+    private companion object {
+        const val KEY_QUERY = "discover_query"
+        const val KEY_FILTER = "discover_filter"
+        val SEARCH_STARTING = LoadStates(
+            refresh = LoadState.Loading,
+            prepend = LoadState.NotLoading(endOfPaginationReached = false),
+            append = LoadState.NotLoading(endOfPaginationReached = false)
+        )
     }
 }

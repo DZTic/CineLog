@@ -28,6 +28,9 @@ import com.example.R
 import com.example.data.DbLogEntry
 import com.example.data.ProfileStats
 import com.example.data.TitleType
+import com.example.data.UNRATED
+import com.example.data.averageNote
+import com.example.data.isRated
 import com.example.ui.profile.ProfileViewModel
 import com.example.ui.components.EmptyState
 import com.example.ui.components.SkeletonProfileContent
@@ -208,7 +211,7 @@ fun StatsOverviewPanel(
 ) {
     // Titles, not viewings: rewatches have their own counter (#165).
     val totalCount = remember(logs) { logs.distinctBy { it.titleId }.size }
-    val averageScore = if (logs.isEmpty()) 0f else logs.map { it.note }.average().toFloat()
+    val averageScore = remember(logs) { logs.averageNote() }
     val rewatchedCount = logs.count { it.revisionnage }
 
     Card(
@@ -232,7 +235,7 @@ fun StatsOverviewPanel(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = String.format("%.2f", averageScore),
+                    text = if (averageScore > UNRATED) String.format("%.2f", averageScore) else "–",
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = StarGold
                 )
@@ -462,7 +465,7 @@ fun ScoreDistributionCard(
     val scoreMap = remember(logs) {
         val steps = listOf(0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f, 3.5f, 4.0f, 4.5f, 5.0f)
         val counts = steps.associateWith { 0 }.toMutableMap()
-        logs.forEach { log ->
+        logs.filter { it.isRated }.forEach { log ->
             val nearestStep = steps.minByOrNull { Math.abs(it - log.note) } ?: 3.0f
             counts[nearestStep] = (counts[nearestStep] ?: 0) + 1
         }
