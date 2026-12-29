@@ -69,7 +69,21 @@ interface WatchlistDao {
     // (ajoutee avant l'arrivee de ces colonnes, voir issue #33).
     @Query("UPDATE watchlist SET titleYear = :year, titleGenres = :genres, titleVoteAverage = :voteAverage WHERE titleId = :titleId")
     suspend fun updateWatchlistMetadata(titleId: String, year: String?, genres: String?, voteAverage: Float?)
+
+    /** One transaction, so observers are notified once for the whole batch (#186). */
+    @Transaction
+    suspend fun updateWatchlistMetadataBatch(items: List<WatchlistMetadata>) {
+        items.forEach { updateWatchlistMetadata(it.titleId, it.year, it.genres, it.voteAverage) }
+    }
 }
+
+/** Sort and filter metadata of a watchlist entry. */
+data class WatchlistMetadata(
+    val titleId: String,
+    val year: String?,
+    val genres: String?,
+    val voteAverage: Float?
+)
 
 @Dao
 interface CustomListDao {

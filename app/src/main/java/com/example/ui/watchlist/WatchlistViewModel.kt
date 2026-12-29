@@ -10,12 +10,14 @@ import com.example.ui.CollectionViewMode
 import com.example.ui.WatchlistSortOrder
 import com.example.ui.components.GroupedDisplay
 import com.example.ui.components.groupBySaga
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Immutable
 data class WatchlistUiState(
@@ -48,11 +50,12 @@ class WatchlistViewModel(
 ) : ViewModel() {
     private val tag = "WatchlistViewModel"
 
-    val allWatchlist: StateFlow<List<DbWatchlist>> = repository.allWatchlist
-        .stateIn(viewModelScope, sharingStarted, emptyList())
+    // Null until Room has answered, so that uiState keeps isLoading until then (#180).
+    val allWatchlist: StateFlow<List<DbWatchlist>?> = repository.allWatchlist
+        .stateIn(viewModelScope, sharingStarted, null)
 
-    val allLogs: StateFlow<List<DbLogEntry>> = repository.allLogs
-        .stateIn(viewModelScope, sharingStarted, emptyList())
+    val allLogs: StateFlow<List<DbLogEntry>?> = repository.allLogs
+        .stateIn(viewModelScope, sharingStarted, null)
 
     val collectionCache: StateFlow<Map<String, CachedSaga>> = repository.collectionCache
         .map { list -> list.associate { it.titleId to CachedSaga(it.collectionId, it.collectionName, it.collectionPosterUrl) } }
@@ -172,8 +175,8 @@ class WatchlistViewModel(
     }
 
     val uiState: StateFlow<WatchlistUiState> = combine(
-        allWatchlist,
-        allLogs,
+        allWatchlist.filterNotNull(),
+        allLogs.filterNotNull(),
         collectionCache,
         filterSortParams
     ) { rawWatchlist, logs, cache, params ->
@@ -220,7 +223,8 @@ class WatchlistViewModel(
             .sorted()
 
         val availableYears = typeScopedEntries
-            .mapNotNull { it.titleYear?.takeIf(String::isNotBlank) }
+            // Not "N/A", which sorted above every real year (#186).
+            .mapNotNull { entry -> entry.titleYear?.takeIf { it.toIntOrNull() != null } }
             .distinct()
             .sortedDescending()
 
@@ -297,18 +301,23 @@ class WatchlistViewModel(
         )
     }
 
-    private val attemptedBackfills = ConcurrentHashMap.newKeySet<String>()
+    // Both only touched from the main thread.
+    private val attemptedBackfills = mutableSetOf<String>()
+    private val failedBackfills = mutableSetOf<String>()
 
-    fun backfillWatchlistMetadata(entries: List<DbWatchlist>) {
-        val missing = entries.filter { (it.titleYear == null || it.titleYear == "N/A") && attemptedBackfills.add(it.titleId) }
-        if (missing.isEmpty()) return
-        viewModelScope.launch {
-            missing.forEach { entry ->
-                try {
-                    repository.backfillWatchlistMetadata(entry.titleId)
-                } catch (e: Exception) {
-                    Log.e(tag, "Error backfilling ${entry.titleId} metadata: ${e.localizedMessage}")
-                }
+    /** Loads the metadata missing from [entries], once per title until [refreshWatchlist]. */
+    fun backfillWatchlistMetadata(entries: List<DbWatchlist>): Job? {
+        val missing = entries
+            .filter { (it.titleYear == null || it.titleYear == Repository.UNKNOWN_YEAR) && attemptedBackfills.add(it.titleId) }
+            .map { it.titleId }
+        if (missing.isEmpty()) return null
+        return viewModelScope.launch {
+            try {
+                failedBackfills += repository.backfillWatchlistMetadata(missing)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                failedBackfills += missing
+                Log.e(tag, "Error backfilling watchlist metadata: ${e.localizedMessage}")
             }
         }
     }
@@ -337,14 +346,27 @@ class WatchlistViewModel(
     private val _watchlistRefreshing = MutableStateFlow(false)
     val watchlistRefreshing: StateFlow<Boolean> = _watchlistRefreshing.asStateFlow()
 
+    /** Retries the metadata that could not be loaded, e.g. while offline (#186). */
     fun refreshWatchlist() {
+        if (_watchlistRefreshing.value) return
+        _watchlistRefreshing.value = true
         viewModelScope.launch {
-            _watchlistRefreshing.value = true
             try {
-                delay(600)
+                attemptedBackfills -= failedBackfills
+                failedBackfills.clear()
+                val backfill = backfillWatchlistMetadata(uiState.value.unwatchedEntries)
+                // Long enough for the pull indicator to be seen when there is nothing to load.
+                delay(REFRESH_INDICATOR_MIN_MS)
+                // A large import takes minutes with the API quotas: it goes on in the background.
+                withTimeoutOrNull(REFRESH_INDICATOR_MAX_MS) { backfill?.join() }
             } finally {
                 _watchlistRefreshing.value = false
             }
         }
+    }
+
+    private companion object {
+        const val REFRESH_INDICATOR_MIN_MS = 600L
+        const val REFRESH_INDICATOR_MAX_MS = 10_000L
     }
 }

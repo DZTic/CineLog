@@ -22,11 +22,13 @@ class HomeViewModel(
 ) : ViewModel() {
     private val tag = "HomeViewModel"
 
-    val allLogs: StateFlow<List<DbLogEntry>> = repository.allLogs
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** Null until Room has answered: an empty list means a journal that really is empty (#180). */
+    val allLogs: StateFlow<List<DbLogEntry>?> = repository.allLogs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val allWatchlist: StateFlow<List<DbWatchlist>> = repository.allWatchlist
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** Null until Room has answered (#180). */
+    val allWatchlist: StateFlow<List<DbWatchlist>?> = repository.allWatchlist
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val collectionCache: StateFlow<Map<String, CachedSaga>> = repository.collectionCache
         .map { list -> list.associate { it.titleId to CachedSaga(it.collectionId, it.collectionName, it.collectionPosterUrl) } }
@@ -67,11 +69,13 @@ class HomeViewModel(
         viewModelScope.launch(Dispatchers.IO) { preferenceManager.updateHomeCollapsedCategories(updated) }
     }
 
-    private val _tmdbApiKey = MutableStateFlow(preferenceManager.getTmdbApiKey())
-    val tmdbApiKey: StateFlow<String> = _tmdbApiKey.asStateFlow()
+    // Observed, not read once: the token is saved from the Settings screen (#176).
+    // Null until the preferences are read.
+    val tmdbApiKey: StateFlow<String?> = preferenceManager.tmdbApiKeyFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    private val _hasDismissedOnboarding = MutableStateFlow(preferenceManager.hasDismissedOnboarding())
-    val hasDismissedOnboarding: StateFlow<Boolean> = _hasDismissedOnboarding.asStateFlow()
+    val hasDismissedOnboarding: StateFlow<Boolean?> = preferenceManager.hasDismissedOnboardingFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     init {
         // Created before DataStore's first read: the getters returned defaults, read again (#140).
@@ -80,13 +84,10 @@ class HomeViewModel(
             _homeViewMode.value = runCatching { CollectionViewMode.valueOf(preferenceManager.getHomeViewMode()) }
                 .getOrDefault(CollectionViewMode.LIST)
             _homeCollapsedCategories.value = preferenceManager.getHomeCollapsedCategories()
-            _tmdbApiKey.value = preferenceManager.getTmdbApiKey()
-            _hasDismissedOnboarding.value = preferenceManager.hasDismissedOnboarding()
         }
     }
 
     fun dismissOnboarding() {
-        _hasDismissedOnboarding.value = true
         viewModelScope.launch(Dispatchers.IO) { preferenceManager.updateHasDismissedOnboarding(true) }
     }
 
@@ -108,7 +109,7 @@ class HomeViewModel(
                     .drop(1)
                     .filter { it }
                     .collect {
-                        if (allLogs.value.isEmpty() && (_trendingFilms.value.isEmpty() || _trendingSeries.value.isEmpty())) {
+                        if (allLogs.value?.isEmpty() == true && (_trendingFilms.value.isEmpty() || _trendingSeries.value.isEmpty())) {
                             loadSuggestionsIfNeeded()
                         }
                     }

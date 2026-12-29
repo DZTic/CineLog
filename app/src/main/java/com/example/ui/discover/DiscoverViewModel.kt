@@ -11,6 +11,7 @@ import androidx.paging.map
 import com.example.data.*
 import com.example.ui.CachedSaga
 import com.example.util.NetworkMonitor
+import com.example.util.toUserMessageRes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -32,8 +33,9 @@ class DiscoverViewModel(
     private val _animeLoading = MutableStateFlow(false)
     val animeLoading: StateFlow<Boolean> = _animeLoading.asStateFlow()
 
-    private val _discoverError = MutableStateFlow<String?>(null)
-    val discoverError: StateFlow<String?> = _discoverError.asStateFlow()
+    /** String resource describing the last failed load. */
+    private val _discoverError = MutableStateFlow<Int?>(null)
+    val discoverError: StateFlow<Int?> = _discoverError.asStateFlow()
 
     private val _trendingFilms = MutableStateFlow<List<CineTitle>>(emptyList())
     val trendingFilms: StateFlow<List<CineTitle>> = _trendingFilms.asStateFlow()
@@ -163,7 +165,7 @@ class DiscoverViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(tag, "Error loading discover content: ${e.localizedMessage}")
-                _discoverError.value = "Impossible de récupérer tout le contenu. Veuillez vérifier votre clé TMDB."
+                _discoverError.value = e.toUserMessageRes()
             } finally {
                 if (generation == loadGeneration) _discoverLoading.value = false
             }

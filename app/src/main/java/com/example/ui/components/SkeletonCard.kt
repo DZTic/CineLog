@@ -26,22 +26,17 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 
 // ---------------------------------------------------------------------------
 // Shimmer brush helper
 // ---------------------------------------------------------------------------
-
-private val SHIMMER_COLORS = listOf(
-    Color(0xFF2A2A2A),
-    Color(0xFF3D3D3D),
-    Color(0xFF2A2A2A),
-)
 
 /**
  * Retourne un [Brush] anime en degrade horizontal (shimmer) qui se deplace
@@ -61,8 +56,17 @@ fun shimmerBrush(): Brush {
         label = "shimmer_translate"
     )
 
+    // From the theme: fixed dark greys were black blocks on the light theme. Slightly off
+    // surfaceVariant, which is the background of the list rows.
+    val surface = MaterialTheme.colorScheme.surfaceVariant
+    val content = MaterialTheme.colorScheme.onSurfaceVariant
+    val colors = remember(surface, content) {
+        val base = lerp(surface, content, 0.12f)
+        listOf(base, lerp(surface, content, 0.24f), base)
+    }
+
     return Brush.linearGradient(
-        colors = SHIMMER_COLORS,
+        colors = colors,
         start = Offset(translateAnim - 300f, 0f),
         end = Offset(translateAnim, 0f)
     )
@@ -238,6 +242,30 @@ fun SkeletonDiscoverGrid(
     ) {
         items(itemCount) {
             SkeletonTitleCard(brush = brush)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Skeleton pour l'Accueil
+// ---------------------------------------------------------------------------
+
+/**
+ * Squelette de l'Accueil (compteurs + journal), sans hauteur imposee : il est affiche dans un
+ * element de grille.
+ */
+@Composable
+fun SkeletonHomeContent(
+    itemCount: Int = 5,
+    modifier: Modifier = Modifier
+) {
+    val brush = shimmerBrush()
+    Column(modifier = modifier.fillMaxWidth()) {
+        Spacer(modifier = Modifier.height(16.dp))
+        SkeletonStatCard(height = 100, brush = brush)
+        Spacer(modifier = Modifier.height(16.dp))
+        repeat(itemCount) {
+            SkeletonListRow(brush = brush)
         }
     }
 }

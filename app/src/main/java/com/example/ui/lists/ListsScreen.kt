@@ -44,6 +44,7 @@ import com.example.data.DbCustomListTitle
 import com.example.data.TitleType
 import com.example.ui.lists.ListsViewModel
 import com.example.ui.components.EmptyState
+import com.example.ui.components.SkeletonWatchlistList
 import com.example.ui.components.SwipeToDismissContainer
 import com.example.ui.components.TypeBadge
 import com.example.ui.components.rememberUndoSnackbarController
@@ -147,7 +148,8 @@ fun ListsScreen(
     var activeListId by rememberSaveable { mutableStateOf<Int?>(null) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
 
-    val customLists by viewModel.allCustomLists.collectAsStateWithLifecycle()
+    val loadedCustomLists by viewModel.allCustomLists.collectAsStateWithLifecycle()
+    val customLists = loadedCustomLists.orEmpty()
     // Only the id is saveable; the list itself is read back from the loaded lists (#177).
     var listToDeleteId by rememberSaveable { mutableStateOf<Int?>(null) }
     val listToDelete = customLists.firstOrNull { it.id == listToDeleteId }
@@ -188,7 +190,9 @@ fun ListsScreen(
             },
             modifier = modifier
         ) { innerPadding ->
-            if (customLists.isEmpty()) {
+            if (loadedCustomLists == null) {
+                SkeletonWatchlistList(modifier = Modifier.padding(innerPadding).testTag("lists_loading"))
+            } else if (customLists.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -346,7 +350,9 @@ fun ListsScreen(
         val listDetailFlow = remember(listId) { viewModel.getCustomListDetail(listId) }
         val listTitlesFlow = remember(listId) { viewModel.getCustomListTitlesFlow(listId) }
         val listDetail by listDetailFlow.collectAsStateWithLifecycle(null)
-        val listTitles by listTitlesFlow.collectAsStateWithLifecycle(emptyList())
+        // Null until Room has answered (#180).
+        val loadedListTitles by listTitlesFlow.collectAsStateWithLifecycle(null)
+        val listTitles = loadedListTitles.orEmpty()
         var showDeleteListDialog by rememberSaveable { mutableStateOf(false) }
         val context = LocalContext.current
         val snackbarHostState = remember { SnackbarHostState() }
@@ -422,7 +428,9 @@ fun ListsScreen(
                     )
                 }
 
-                if (listTitles.isEmpty()) {
+                if (loadedListTitles == null) {
+                    SkeletonWatchlistList(modifier = Modifier.weight(1f).testTag("list_titles_loading"))
+                } else if (listTitles.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

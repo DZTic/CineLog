@@ -162,7 +162,7 @@ class WatchlistViewModelTest {
 
         val state = withTimeout(5_000) {
             viewModel.uiState.filter {
-                !it.isLoading && viewModel.allWatchlist.value.size == 2 && viewModel.allLogs.value.size == 1 && it.totalUnwatchedCount == 1
+                !it.isLoading && viewModel.allWatchlist.value?.size == 2 && viewModel.allLogs.value?.size == 1 && it.totalUnwatchedCount == 1
             }.first()
         }
         assertEquals(1, state.totalUnwatchedCount)

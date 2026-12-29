@@ -12,8 +12,9 @@ class ListsViewModel(
 ) : ViewModel() {
     private val tag = "ListsViewModel"
 
-    val allCustomLists: StateFlow<List<DbCustomList>> = repository.allCustomLists
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    /** Null until Room has answered: an empty list means there is no list (#180). */
+    val allCustomLists: StateFlow<List<DbCustomList>?> = repository.allCustomLists
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     fun createCustomList(name: String, description: String) {
         viewModelScope.launch {

@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -117,7 +118,14 @@ fun WatchlistScreen(
             state = pullToRefreshState,
             modifier = Modifier.fillMaxSize().padding(innerPadding)
         ) {
-        if (uiState.isWatchlistEmpty) {
+        if (uiState.isLoading) {
+            val loadingModifier = Modifier.testTag("watchlist_loading")
+            if (viewMode == CollectionViewMode.GRID) {
+                SkeletonWatchlistGrid(modifier = loadingModifier)
+            } else {
+                SkeletonWatchlistList(modifier = loadingModifier)
+            }
+        } else if (uiState.isWatchlistEmpty) {
             Box(
                 modifier = Modifier
                     .fillMaxSize(),

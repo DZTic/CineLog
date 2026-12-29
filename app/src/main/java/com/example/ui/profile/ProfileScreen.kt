@@ -43,9 +43,10 @@ fun ProfileScreen(
     onNavigateToLists: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val logs by viewModel.allLogs.collectAsStateWithLifecycle()
-    val watchlist by viewModel.allWatchlist.collectAsStateWithLifecycle()
-    val customLists by viewModel.allCustomLists.collectAsStateWithLifecycle()
+    val loadedLogs by viewModel.allLogs.collectAsStateWithLifecycle()
+    val loadedWatchlist by viewModel.allWatchlist.collectAsStateWithLifecycle()
+    val loadedCustomLists by viewModel.allCustomLists.collectAsStateWithLifecycle()
+    val loadedStats by viewModel.profileStats.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.profileRefreshing.collectAsStateWithLifecycle()
     val pullToRefreshState = rememberPullToRefreshState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -90,8 +91,12 @@ fun ProfileScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (isRefreshing) {
-                SkeletonProfileContent()
+            val logs = loadedLogs
+            val watchlist = loadedWatchlist
+            val customLists = loadedCustomLists
+            val stats = loadedStats
+            if (isRefreshing || logs == null || watchlist == null || customLists == null || stats == null) {
+                SkeletonProfileContent(modifier = Modifier.testTag("profile_loading"))
             } else {
                 Column(
                     modifier = Modifier
@@ -156,8 +161,6 @@ fun ProfileScreen(
                             )
                         }
                     } else {
-                        val stats by viewModel.profileStats.collectAsStateWithLifecycle()
-
                         // Key Stats Rows
                         StatsOverviewPanel(logs = logs, watchlistCount = watchlist.size)
 
