@@ -2,7 +2,6 @@ package com.example.ui.saga
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,12 +24,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.data.CineTitle
 import com.example.ui.components.LocalShowCommunityRatings
 import com.example.ui.saga.SagaDetailViewModel
@@ -102,7 +103,7 @@ fun SagaDetailScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = error ?: "Impossible de charger cette saga.",
+                        text = stringResource(error ?: R.string.saga_load_failed),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center
@@ -112,7 +113,7 @@ fun SagaDetailScreen(
                         onClick = { viewModel.loadSagaDetail(collectionId) },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
-                        Text("Réessayer", color = MaterialTheme.colorScheme.onPrimary)
+                        Text(stringResource(R.string.action_retry), color = MaterialTheme.colorScheme.onPrimary)
                     }
                 }
             }
@@ -283,10 +284,10 @@ private fun SagaMovieRow(
     modifier: Modifier = Modifier
 ) {
     Card(
+        onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onClick() },
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {

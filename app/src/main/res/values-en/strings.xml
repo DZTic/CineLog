@@ -90,6 +90,11 @@
     <string name="log_unrated">Not rated</string>
     <string name="log_rating_clear">Clear rating</string>
 
+    <string name="rating_label">Your rating</string>
+    <string name="rating_out_of_five">%1$s out of 5</string>
+
+    <string name="saga_load_failed">Unable to load this collection.</string>
+
     <string name="action_undo">Undo</string>
     <string name="watchlist_removed">“%1$s” removed from the watchlist</string>
     <string name="list_title_removed">“%1$s” removed from the list</string>

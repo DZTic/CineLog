@@ -9,13 +9,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.*
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import com.example.ui.theme.AppThemeMode
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -27,14 +23,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -133,91 +126,48 @@ fun CineBottomNavigationBar(
     bottomNavItems: List<ScreenDestination>
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val destination = navBackStackEntry?.destination
+    // Nothing before the first screen is known: the bar would be animated at launch.
+    val destination = navBackStackEntry?.destination ?: return
 
-    val isPrimaryTab = bottomNavItems.any { screen -> destination?.hasRoute(screen::class) == true }
-    if (isPrimaryTab) {
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            tonalElevation = 3.dp
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .height(72.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                bottomNavItems.forEach { screen ->
-                    val selected = destination?.hasRoute(screen::class) == true
-                    val icon = when (screen) {
-                        ScreenDestination.Home -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
-                        ScreenDestination.Discover -> if (selected) Icons.Filled.Explore else Icons.Outlined.Explore
-                        ScreenDestination.Watchlist -> if (selected) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
-                        ScreenDestination.Profile -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
-                        else -> Icons.Filled.Home
-                    }
-
-                    val label = when (screen) {
-                        ScreenDestination.Home -> stringResource(R.string.nav_home)
-                        ScreenDestination.Discover -> stringResource(R.string.nav_discover)
-                        ScreenDestination.Watchlist -> stringResource(R.string.nav_watchlist)
-                        ScreenDestination.Profile -> stringResource(R.string.nav_profile)
-                        else -> ""
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                if (!selected) {
-                                    navController.navigateToTab(screen)
-                                }
-                            },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.secondaryContainer
-                                    else Color.Transparent
-                                )
-                                .padding(horizontal = 14.dp, vertical = 4.dp)
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = label,
-                                tint = if (selected) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
-                        if (selected) {
-                            Text(
-                                text = label,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
-                        }
-                    }
+    AnimatedVisibility(
+        visible = bottomNavItems.any { screen -> destination.hasRoute(screen::class) },
+        // As long as the fade between screens: the one leaving was resized at once (#183).
+        enter = expandVertically(tween(NAV_TRANSITION_MILLIS)) + fadeIn(tween(NAV_TRANSITION_MILLIS)),
+        exit = shrinkVertically(tween(NAV_TRANSITION_MILLIS)) + fadeOut(tween(NAV_TRANSITION_MILLIS))
+    ) {
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+            bottomNavItems.forEach { screen ->
+                val selected = destination.hasRoute(screen::class)
+                val icon = when (screen) {
+                    ScreenDestination.Home -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+                    ScreenDestination.Discover -> if (selected) Icons.Filled.Explore else Icons.Outlined.Explore
+                    ScreenDestination.Watchlist -> if (selected) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder
+                    ScreenDestination.Profile -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
+                    else -> Icons.Filled.Home
                 }
+
+                val label = when (screen) {
+                    ScreenDestination.Home -> stringResource(R.string.nav_home)
+                    ScreenDestination.Discover -> stringResource(R.string.nav_discover)
+                    ScreenDestination.Watchlist -> stringResource(R.string.nav_watchlist)
+                    ScreenDestination.Profile -> stringResource(R.string.nav_profile)
+                    else -> ""
+                }
+
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { if (!selected) navController.navigateToTab(screen) },
+                    icon = { Icon(imageVector = icon, contentDescription = label) },
+                    label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                    alwaysShowLabel = false
+                )
             }
         }
     }
 }
+
+/** Duration of the fade between two screens. */
+private const val NAV_TRANSITION_MILLIS = 220
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -244,6 +194,9 @@ fun MainAppScaffold(
     )
 
     Scaffold(
+        // Each screen has its own Scaffold and applies the system insets itself, minus what the
+        // bottom bar already covers: they were applied twice without a bar (#183).
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             CineBottomNavigationBar(
                 navController = navController,
@@ -254,22 +207,23 @@ fun MainAppScaffold(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = innerPadding.calculateBottomPadding())
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
         ) {
             NavHost(
                 navController = navController,
                 startDestination = ScreenDestination.Home,
                 enterTransition = {
-                    fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing))
+                    fadeIn(animationSpec = tween(NAV_TRANSITION_MILLIS, easing = FastOutSlowInEasing))
                 },
                 exitTransition = {
-                    fadeOut(animationSpec = tween(220, easing = FastOutSlowInEasing))
+                    fadeOut(animationSpec = tween(NAV_TRANSITION_MILLIS, easing = FastOutSlowInEasing))
                 },
                 popEnterTransition = {
-                    fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing))
+                    fadeIn(animationSpec = tween(NAV_TRANSITION_MILLIS, easing = FastOutSlowInEasing))
                 },
                 popExitTransition = {
-                    fadeOut(animationSpec = tween(220, easing = FastOutSlowInEasing))
+                    fadeOut(animationSpec = tween(NAV_TRANSITION_MILLIS, easing = FastOutSlowInEasing))
                 }
             ) {
                 // Home View
@@ -355,35 +309,16 @@ fun MainAppScaffold(
 
                 // Profile Screen with Settings trigger & List shortcut
                 composable<ScreenDestination.Profile> { entry ->
-                    Scaffold(
-                        contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
-                        topBar = {
-                            TopAppBar(
-                                title = { Text("Mon Profil CinéLog") },
-                                actions = {
-                                    IconButton(onClick = { navController.navigateFrom(entry, ScreenDestination.Settings) { launchSingleTop = true } }) {
-                                        Icon(
-                                            imageVector = Icons.Default.Settings,
-                                            contentDescription = stringResource(R.string.nav_settings),
-                                            tint = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                },
-                                colors = TopAppBarDefaults.topAppBarColors(
-                                    containerColor = MaterialTheme.colorScheme.background
-                                )
-                            )
+                    val profileViewModel: ProfileViewModel = if (viewModelFactory != null) viewModel(factory = viewModelFactory) else koinViewModel()
+                    ProfileScreen(
+                        viewModel = profileViewModel,
+                        onNavigateToLists = {
+                            navController.navigateFrom(entry, ScreenDestination.Lists) { launchSingleTop = true }
+                        },
+                        onNavigateToSettings = {
+                            navController.navigateFrom(entry, ScreenDestination.Settings) { launchSingleTop = true }
                         }
-                    ) { padding ->
-                        val profileViewModel: ProfileViewModel = if (viewModelFactory != null) viewModel(factory = viewModelFactory) else koinViewModel()
-                        ProfileScreen(
-                            viewModel = profileViewModel,
-                            onNavigateToLists = {
-                                navController.navigateFrom(entry, ScreenDestination.Lists) { launchSingleTop = true }
-                            },
-                            modifier = Modifier.padding(padding)
-                        )
-                    }
+                    )
                 }
 
                 // Settings View (API configuration)

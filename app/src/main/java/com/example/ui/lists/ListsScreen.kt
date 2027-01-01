@@ -157,7 +157,6 @@ fun ListsScreen(
     if (activeListId == null) {
         // OVERVIEW: List of Custom Lists
         Scaffold(
-            contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             topBar = {
                 TopAppBar(
                     title = {
@@ -379,7 +378,6 @@ fun ListsScreen(
         )
 
         Scaffold(
-            contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
             topBar = {
                 TopAppBar(
                     title = {

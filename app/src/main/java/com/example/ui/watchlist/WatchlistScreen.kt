@@ -65,7 +65,7 @@ import com.example.ui.components.rememberUndoSnackbarController
 import com.example.util.DateFormatter
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun WatchlistScreen(
     viewModel: WatchlistViewModel,
@@ -208,7 +208,7 @@ fun WatchlistScreen(
                             yearFilter?.let { add("Ann\u00e9e: $it" to { viewModel.setWatchlistYearFilter(null) }) }
                         }
                         if (activeChips.isNotEmpty()) {
-                            Row(
+                            FlowRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(bottom = 8.dp),

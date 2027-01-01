@@ -88,6 +88,11 @@
     <string name="log_unrated">Sans note</string>
     <string name="log_rating_clear">Effacer la note</string>
 
+    <string name="rating_label">Votre note</string>
+    <string name="rating_out_of_five">%1$s sur 5</string>
+
+    <string name="saga_load_failed">Impossible de charger cette saga.</string>
+
     <string name="action_undo">Annuler</string>
     <string name="watchlist_removed">« %1$s » retiré de la watchlist</string>
     <string name="list_title_removed">« %1$s » retiré de la liste</string>

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +34,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,12 +59,9 @@ fun SettingsScreen(
     val hideCommunityRatings by viewModel.hideCommunityRatings.collectAsStateWithLifecycle()
     val currentLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
 
-    var inputKey by remember { mutableStateOf(savedKey) }
+    // Starts over when the saved token changes, and keeps what is typed on a rotation (#181).
+    var inputKey by rememberSaveable(savedKey) { mutableStateOf(savedKey) }
     var isKeyVisible by remember { mutableStateOf(false) }
-
-    LaunchedEffect(savedKey) {
-        inputKey = savedKey
-    }
 
     // Launchers for Backup Export & Restore. The file I/O runs in the ViewModel on
     // Dispatchers.IO (#158); the app context's resolver avoids leaking the Activity.
@@ -478,6 +479,12 @@ fun SettingsScreen(
                     }
                 },
                 singleLine = true,
+                // Keeps the keyboard from suggesting or learning the token.
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done
+                ),
                 visualTransformation = if (isKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 shape = RoundedCornerShape(8.dp),
                 colors = OutlinedTextFieldDefaults.colors(

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -31,6 +33,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -38,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.data.CineSeason
 import com.example.data.CineTitle
 import com.example.data.DbLogEntry
 import com.example.data.SeasonStatus
@@ -505,102 +509,27 @@ fun DetailScreen(
                     // Seasons / Episodes block
                     if (title.seasons.isNotEmpty()) {
                         item {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp)
-                            ) {
-                                Text(
-                                    text = "Saisons & Épisodes",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onBackground
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                title.seasons.forEach { season ->
-                                    val status = seasonProgress[season.seasonNumber] ?: SeasonStatus.NOT_WATCHED
-                                    val accentColor = when (status) {
-                                        SeasonStatus.WATCHED -> Color(0xFF4CAF50)
-                                        SeasonStatus.WATCHING -> Color(0xFFFFA726)
-                                        SeasonStatus.NOT_WATCHED -> MaterialTheme.colorScheme.surfaceVariant
-                                    }
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                                        border = if (status != SeasonStatus.NOT_WATCHED) {
-                                            BorderStroke(1.dp, accentColor.copy(alpha = 0.6f))
-                                        } else {
-                                            null
-                                        }
-                                    ) {
-                                        Column(modifier = Modifier.padding(12.dp)) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = season.name,
-                                                    modifier = Modifier.weight(1f),
-                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    text = "${season.episodeCount} épisodes",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                SeasonStatus.values().forEach { option ->
-                                                    val selected = option == status
-                                                    val optionColor = when (option) {
-                                                        SeasonStatus.WATCHED -> Color(0xFF4CAF50)
-                                                        SeasonStatus.WATCHING -> Color(0xFFFFA726)
-                                                        SeasonStatus.NOT_WATCHED -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                    }
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(12.dp))
-                                                            .background(
-                                                                if (selected) optionColor.copy(alpha = 0.18f)
-                                                                else Color.Transparent
-                                                            )
-                                                            .border(
-                                                                width = 1.dp,
-                                                                color = if (selected) optionColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                                                shape = RoundedCornerShape(12.dp)
-                                                            )
-                                                            .clickable {
-                                                                viewModel.setSeasonStatus(
-                                                                    title.id,
-                                                                    season.seasonNumber,
-                                                                    option
-                                                                )
-                                                            }
-                                                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(option.displayNameRes),
-                                                            style = MaterialTheme.typography.bodySmall.copy(
-                                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                                                            ),
-                                                            color = if (selected) optionColor else MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(24.dp))
+                            Text(
+                                text = "Saisons & Épisodes",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                            )
                         }
+                        // One item each: a long series composed all its seasons at once (#167).
+                        items(
+                            title.seasons,
+                            key = { "season_${it.seasonNumber}" },
+                            contentType = { "season" }
+                        ) { season ->
+                            SeasonRow(
+                                season = season,
+                                status = seasonProgress[season.seasonNumber] ?: SeasonStatus.NOT_WATCHED,
+                                onStatusChange = { viewModel.setSeasonStatus(title.id, season.seasonNumber, it) },
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
+                        item { Spacer(modifier = Modifier.height(24.dp)) }
                     }
 
                     // User Review Logs History
@@ -734,6 +663,89 @@ fun DetailScreen(
             )
         }
     }
+}
+
+@Composable
+private fun SeasonRow(
+    season: CineSeason,
+    status: SeasonStatus,
+    onStatusChange: (SeasonStatus) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        border = if (status != SeasonStatus.NOT_WATCHED) {
+            BorderStroke(1.dp, seasonStatusColor(status).copy(alpha = 0.6f))
+        } else {
+            null
+        }
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = season.name,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "${season.episodeCount} épisodes",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SeasonStatus.values().forEach { option ->
+                    val selected = option == status
+                    val optionColor = seasonStatusColor(option)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (selected) optionColor.copy(alpha = 0.18f)
+                                else Color.Transparent
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) optionColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .selectable(selected = selected, role = Role.RadioButton) { onStatusChange(option) }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = stringResource(option.displayNameRes),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                            ),
+                            color = if (selected) optionColor else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun seasonStatusColor(status: SeasonStatus): Color = when (status) {
+    SeasonStatus.WATCHED -> Color(0xFF4CAF50)
+    SeasonStatus.WATCHING -> Color(0xFFFFA726)
+    SeasonStatus.NOT_WATCHED -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
 @Composable

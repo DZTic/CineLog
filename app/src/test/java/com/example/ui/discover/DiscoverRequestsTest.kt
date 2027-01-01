@@ -2,6 +2,11 @@ package com.example.ui.discover
 
 import android.content.Context
 import android.os.Looper
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -9,9 +14,14 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -219,6 +229,22 @@ class DiscoverRequestsTest {
         network.setOnline(true)
 
         waitUntil { viewModel.trendingFilms.value.any { it.id == "movie_100" } }
+    }
+
+    /** #181: with a large font the last chips were outside the screen. */
+    @Test
+    fun everyCategory_isReachableWithALargeFont() {
+        val viewModel = DiscoverViewModel(repository, network)
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                MyApplicationTheme { Box(Modifier.width(320.dp)) { DiscoverScreen(viewModel, onTitleClick = {}) } }
+            }
+        }
+
+        composeTestRule.onNodeWithText("Animes").performScrollTo().performClick()
+
+        composeTestRule.waitForIdle()
+        assertEquals(TitleType.ANIME, viewModel.selectedFilter.value)
     }
 
     /** The first load starts in the constructor, and may even end there on a busy device. */
