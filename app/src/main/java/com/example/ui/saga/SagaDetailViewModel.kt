@@ -3,7 +3,11 @@ package com.example.ui.saga
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.R
 import com.example.data.*
+import com.example.util.toUserMessageRes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -12,11 +16,13 @@ class SagaDetailViewModel(
 ) : ViewModel() {
     private val tag = "SagaDetailViewModel"
 
-    private val _sagaLoading = MutableStateFlow(false)
+    // True from the start: the first frame, drawn before the load, showed the error message.
+    private val _sagaLoading = MutableStateFlow(true)
     val sagaLoading: StateFlow<Boolean> = _sagaLoading.asStateFlow()
 
-    private val _sagaError = MutableStateFlow<String?>(null)
-    val sagaError: StateFlow<String?> = _sagaError.asStateFlow()
+    /** String resource describing the last loading failure. */
+    private val _sagaError = MutableStateFlow<Int?>(null)
+    val sagaError: StateFlow<Int?> = _sagaError.asStateFlow()
 
     private val _sagaInfo = MutableStateFlow<Repository.SagaInfo?>(null)
     val sagaInfo: StateFlow<Repository.SagaInfo?> = _sagaInfo.asStateFlow()
@@ -24,32 +30,43 @@ class SagaDetailViewModel(
     private val _sagaTitles = MutableStateFlow<List<CineTitle>>(emptyList())
     val sagaTitles: StateFlow<List<CineTitle>> = _sagaTitles.asStateFlow()
 
-    val allLogs: StateFlow<List<DbLogEntry>> = repository.allLogs
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val watchedTitleIds: StateFlow<Set<String>> = repository.watchedTitleIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
-    val allWatchlist: StateFlow<List<DbWatchlist>> = repository.allWatchlist
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val watchlistTitleIds: StateFlow<Set<String>> = repository.watchlistTitleIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
+    private var loadedCollectionId: Int? = null
+    private var loadJob: Job? = null
+
+    /** Called each time the screen is shown: only an error is loaded again (#167). */
     fun loadSagaDetail(collectionId: Int) {
-        viewModelScope.launch {
-            _sagaLoading.value = true
-            _sagaError.value = null
-            _sagaInfo.value = null
-            _sagaTitles.value = emptyList()
+        if (collectionId == loadedCollectionId && _sagaError.value == null) return
+        loadedCollectionId = collectionId
+        loadJob?.cancel()
+
+        // Before launching: a second tap on "retry" must already see the load in progress.
+        _sagaLoading.value = true
+        _sagaError.value = null
+        _sagaInfo.value = null
+        _sagaTitles.value = emptyList()
+
+        loadJob = viewModelScope.launch {
             try {
                 val result = repository.getSagaDetail(collectionId)
                 if (result != null) {
-                    _sagaInfo.value = result.first
                     _sagaTitles.value = result.second
+                    _sagaInfo.value = result.first
                 } else {
-                    _sagaError.value = "Impossible de charger cette saga."
+                    _sagaError.value = R.string.saga_load_failed
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(tag, "Error loading saga detail: ${e.localizedMessage}")
-                _sagaError.value = e.localizedMessage ?: "Erreur de chargement de la saga."
-            } finally {
-                _sagaLoading.value = false
+                _sagaError.value = e.toUserMessageRes()
             }
+            _sagaLoading.value = false
         }
     }
 

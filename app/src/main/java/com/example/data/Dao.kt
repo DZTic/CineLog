@@ -19,6 +19,13 @@ interface LogDao {
     @Query("SELECT DISTINCT titleId FROM log_entries")
     suspend fun getWatchedTitleIds(): List<String>
 
+    /** For screens that only need to know what was watched, not every review (#185). */
+    @Query("SELECT DISTINCT titleId FROM log_entries")
+    fun observeWatchedTitleIds(): Flow<List<String>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM log_entries)")
+    suspend fun hasLogs(): Boolean
+
     @Query("SELECT * FROM log_entries WHERE titleId = :titleId ORDER BY dateVue DESC")
     fun getLogsForTitle(titleId: String): Flow<List<DbLogEntry>>
 
@@ -42,6 +49,12 @@ interface WatchlistDao {
 
     @Query("SELECT EXISTS(SELECT 1 FROM watchlist WHERE titleId = :titleId)")
     fun isInWatchlist(titleId: String): Flow<Boolean>
+
+    @Query("SELECT COUNT(*) FROM watchlist")
+    fun observeCount(): Flow<Int>
+
+    @Query("SELECT titleId FROM watchlist")
+    fun observeTitleIds(): Flow<List<String>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertWatchlist(item: DbWatchlist)
@@ -93,6 +106,9 @@ interface CustomListDao {
     @Query("SELECT * FROM custom_lists ORDER BY dateCreated DESC")
     suspend fun getAllCustomListsList(): List<DbCustomList>
 
+    @Query("SELECT COUNT(*) FROM custom_lists")
+    fun observeCount(): Flow<Int>
+
     @Query("SELECT * FROM custom_lists WHERE id = :listId")
     fun getCustomListById(listId: Int): Flow<DbCustomList?>
 
@@ -141,6 +157,10 @@ interface CollectionCacheDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: DbCollectionCache)
+
+    /** One transaction, so observers are notified once for a whole saga (#185). */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entries: List<DbCollectionCache>)
 
     @Query("DELETE FROM collection_cache WHERE cachedAt < :threshold")
     suspend fun deleteExpired(threshold: Long)

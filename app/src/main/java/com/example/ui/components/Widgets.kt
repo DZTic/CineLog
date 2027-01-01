@@ -1,14 +1,35 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.LayoutDirection
+import java.text.NumberFormat
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -154,8 +175,32 @@ fun WatchedBadge(
     }
 }
 
+private const val MAX_RATING = 5
+
+/** "3,5" or "3.5": the decimal separator of the app's language. */
+@Composable
+private fun formattedRating(rating: Float): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(rating, locale) {
+        NumberFormat.getInstance(locale).apply { maximumFractionDigits = 1 }.format(rating)
+    }
+}
+
+/** What a screen reader says of a rating. */
+@Composable
+private fun ratingDescription(rating: Float): String =
+    if (rating > UNRATED) stringResource(R.string.rating_out_of_five, formattedRating(rating))
+    else stringResource(R.string.log_unrated)
+
+/** Half-star rating at [x] in a bar of [width]: each star is split in two halves. */
+internal fun ratingAt(x: Float, width: Float): Float =
+    (ceil(x / width * MAX_RATING * 2) / 2f).coerceIn(0.5f, MAX_RATING.toFloat())
+
 /**
  * Composant de notation en demi-étoiles interactif (ou en lecture seule).
+ *
+ * Interactive, it is one slider for accessibility services: it was ten unlabelled targets of
+ * half a star each (#181). It is set by a tap, by dragging, or with the arrow keys.
  */
 @Composable
 fun HalfStarRatingBar(
@@ -164,51 +209,76 @@ fun HalfStarRatingBar(
     modifier: Modifier = Modifier,
     starSize: Dp = 24.dp
 ) {
-    Row(modifier = modifier) {
-        for (i in 1..5) {
-            val starIndex = i.toFloat()
-            Box(modifier = Modifier.size(starSize)) {
-                val icon = when {
-                    rating >= starIndex -> Icons.Filled.Star
-                    rating >= starIndex - 0.5f -> Icons.AutoMirrored.Filled.StarHalf
-                    else -> Icons.Filled.StarBorder
+    val description = ratingDescription(rating)
+    if (onRatingChanged == null) {
+        Stars(rating, starSize, modifier.clearAndSetSemantics { contentDescription = description })
+        return
+    }
+
+    val label = stringResource(R.string.rating_label)
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val currentRating by rememberUpdatedState(rating)
+    val currentOnRatingChanged by rememberUpdatedState(onRatingChanged)
+    fun setRating(value: Float): Boolean {
+        val rounded = ((value * 2).roundToInt() / 2f).coerceIn(UNRATED, MAX_RATING.toFloat())
+        if (rounded == currentRating) return false
+        currentOnRatingChanged(rounded)
+        return true
+    }
+    fun PointerInputScope.setRatingAt(x: Float) {
+        val width = size.width.toFloat()
+        setRating(ratingAt(if (isRtl) width - x else x, width))
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .semantics {
+                contentDescription = label
+                stateDescription = description
+                progressBarRangeInfo = ProgressBarRangeInfo(rating, 0f..MAX_RATING.toFloat(), steps = MAX_RATING * 2 - 1)
+                setProgress { setRating(it) }
+            }
+            .onKeyEvent { event ->
+                val step = when (event.key) {
+                    Key.DirectionRight -> if (isRtl) -0.5f else 0.5f
+                    Key.DirectionLeft -> if (isRtl) 0.5f else -0.5f
+                    else -> return@onKeyEvent false
                 }
-                Icon(
-                    imageVector = icon,
-                    contentDescription = "Étoile $i",
-                    tint = StarGold,
-                    modifier = Modifier.fillMaxSize()
-                )
-                if (onRatingChanged != null) {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .weight(1f)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    onRatingChanged(starIndex - 0.5f)
-                                }
-                        )
-                        Box(
-                            modifier = Modifier
-                                  .fillMaxHeight()
-                                  .weight(1f)
-                                  .clickable(
-                                      interactionSource = remember { MutableInteractionSource() },
-                                      indication = null
-                                  ) {
-                                      onRatingChanged(starIndex)
-                                  }
-                          )
-                      }
-                  }
-              }
-          }
-      }
-  }
+                // At the end of the scale the key is left to move the focus.
+                event.type == KeyEventType.KeyDown && setRating(currentRating + step)
+            }
+            .focusable()
+            .pointerInput(isRtl) { detectTapGestures { setRatingAt(it.x) } }
+            .pointerInput(isRtl) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    setRatingAt(change.position.x)
+                }
+            }
+    ) {
+        Stars(rating, starSize)
+    }
+}
+
+@Composable
+private fun Stars(rating: Float, starSize: Dp, modifier: Modifier = Modifier) {
+    Row(modifier = modifier) {
+        for (star in 1..MAX_RATING) {
+            Icon(
+                imageVector = when {
+                    rating >= star -> Icons.Filled.Star
+                    rating >= star - 0.5f -> Icons.AutoMirrored.Filled.StarHalf
+                    else -> Icons.Filled.StarBorder
+                },
+                contentDescription = null,
+                tint = StarGold,
+                modifier = Modifier.size(starSize)
+            )
+        }
+    }
+}
 
 /** A viewing's stars and value, or "not rated": five empty stars would read as a 0 (#168). */
 @Composable
@@ -228,8 +298,13 @@ fun LogRating(
         )
         return
     }
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        HalfStarRatingBar(rating = note, starSize = starSize)
+    // Read once: the stars and the text say the same thing.
+    val description = ratingDescription(note)
+    Row(
+        modifier = modifier.clearAndSetSemantics { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Stars(note, starSize)
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = label,

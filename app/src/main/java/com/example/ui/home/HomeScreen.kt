@@ -56,7 +56,6 @@ import com.example.ui.components.SkeletonHomeContent
 import com.example.ui.components.TitleCard
 import com.example.ui.components.TypeBadge
 import com.example.ui.components.ViewModeToggle
-import com.example.ui.components.groupBySaga
 import com.example.ui.theme.CinemaSecondary
 import com.example.ui.theme.StarGold
 import com.example.util.DateFormatter
@@ -72,89 +71,17 @@ fun HomeScreen(
     onNavigateToSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val loadedLogs by viewModel.allLogs.collectAsStateWithLifecycle()
-    val loadedWatchlist by viewModel.allWatchlist.collectAsStateWithLifecycle()
-    val isLoading = loadedLogs == null || loadedWatchlist == null
-    val logsRaw = loadedLogs.orEmpty()
-    val watchlist = loadedWatchlist.orEmpty()
-    val collectionCache by viewModel.collectionCache.collectAsStateWithLifecycle()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val sagaSizeCache by viewModel.sagaSizeCache.collectAsStateWithLifecycle()
     val viewMode by viewModel.homeViewMode.collectAsStateWithLifecycle()
     val collapsedCategories by viewModel.homeCollapsedCategories.collectAsStateWithLifecycle()
     val apiKey by viewModel.tmdbApiKey.collectAsStateWithLifecycle()
     val hasDismissedOnboarding by viewModel.hasDismissedOnboarding.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val trendingFilms by viewModel.trendingFilms.collectAsStateWithLifecycle()
     val trendingSeries by viewModel.trendingSeries.collectAsStateWithLifecycle()
     val suggestions = remember(trendingFilms, trendingSeries) {
         (trendingFilms + trendingSeries).distinctBy { it.id }.take(5)
     }
-
-    // Backfill collectionId for log entries recorded before the saga cache
-    // existed, so they regroup as soon as their saga is known locally.
-    val logs = remember(logsRaw, collectionCache) {
-        logsRaw.map { entry ->
-            if (entry.collectionId == null) {
-                collectionCache[entry.titleId]?.let { cached ->
-                    entry.copy(
-                        collectionId = cached.collectionId,
-                        collectionName = cached.collectionName,
-                        collectionPosterUrl = cached.posterUrl
-                    )
-                } ?: entry
-            } else {
-                entry
-            }
-        }
-    }
-
-    // Calculated Statistics
-    // Titles, not viewings: a rewatch must not count twice (#165).
-    val totalWatched = remember(logs) { logs.distinctBy { it.titleId }.size }
-    val averageScore = remember(logs) {
-        logs.averageNote()
-    }
-    val watchlistCount = watchlist.size
-
-    // Filtrage des visionnages par recherche textuelle (titre, saga, critique)
-    val filteredLogs = remember(logs, searchQuery) {
-        if (searchQuery.isBlank()) {
-            logs
-        } else {
-            val q = searchQuery.trim().lowercase()
-            logs.filter { entry ->
-                entry.titleName.lowercase().contains(q) ||
-                    entry.collectionName?.lowercase()?.contains(q) == true ||
-                    entry.critique.lowercase().contains(q)
-            }
-        }
-    }
-
-    // Group by category (Films / Séries / Animes) for readability, most
-    // recently watched first within each group.
-    val groupedLogs = remember(filteredLogs) {
-        filteredLogs
-            .sortedByDescending { it.dateVue }
-            .groupBy { TitleType.fromDb(it.titleType) }
-    }
-    // Within each category, movies from the same TMDB saga are collapsed
-    // into a single "Activité Récente" row instead of one row per film.
-    val displayItemsByType = remember(groupedLogs) {
-        groupedLogs.mapValues { (_, logsForType) ->
-            logsForType.groupBySaga(
-                titleId = { it.titleId },
-                collectionId = { it.collectionId },
-                collectionName = { it.collectionName },
-                posterUrl = { it.collectionPosterUrl }
-            ).sortedByDescending { display ->
-                when (display) {
-                    is GroupedDisplay.Single -> display.item.dateVue
-                    is GroupedDisplay.Grouped -> display.group.items.maxOf { it.dateVue }
-                }
-            }
-        }
-    }
-    val categoryOrder = listOf(TitleType.FILM, TitleType.SERIE, TitleType.ANIME)
 
     Scaffold(
         contentWindowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top),
@@ -255,7 +182,7 @@ fun HomeScreen(
 
             // Neither the counters nor "journal vide" (which requests suggestions) before Room
             // has answered (#180).
-            if (isLoading) {
+            if (uiState.isLoading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     SkeletonHomeContent(modifier = Modifier.testTag("home_loading"))
                 }
@@ -271,21 +198,21 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     StatCard(
-                        count = "$totalWatched",
+                        count = "${uiState.watchedCount}",
                         label = "Vus",
                         icon = Icons.Default.Movie,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
                     StatCard(
-                        count = if (averageScore > UNRATED) String.format("%.1f", averageScore) else "–",
+                        count = if (uiState.averageScore > UNRATED) String.format("%.1f", uiState.averageScore) else "–",
                         label = "Note Moy.",
                         icon = Icons.Default.Star,
                         tint = StarGold,
                         modifier = Modifier.weight(1f)
                     )
                     StatCard(
-                        count = "$watchlistCount",
+                        count = "${uiState.watchlistCount}",
                         label = "À Voir",
                         icon = Icons.Default.Bookmark,
                         tint = MaterialTheme.colorScheme.tertiary,
@@ -295,10 +222,10 @@ fun HomeScreen(
             }
 
             // Search bar within home tab
-            if (logs.isNotEmpty()) {
+            if (!uiState.isJournalEmpty) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     LocalSearchBar(
-                        query = searchQuery,
+                        query = viewModel.searchQuery,
                         onQueryChange = { viewModel.setSearchQuery(it) },
                         placeholder = "Rechercher dans votre journal...",
                         modifier = Modifier
@@ -319,7 +246,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (searchQuery.isBlank()) "Activité Récente" else "Résultats (${filteredLogs.size})",
+                        text = if (uiState.query.isEmpty()) "Activité Récente" else "Résultats (${uiState.matchCount})",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -330,12 +257,12 @@ fun HomeScreen(
                 }
             }
 
-            if (logs.isEmpty()) {
+            if (uiState.isJournalEmpty) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     LaunchedEffect(Unit) {
                         viewModel.loadSuggestionsIfNeeded()
                     }
-                    val isFirstLaunch = watchlist.isEmpty() && hasDismissedOnboarding == false
+                    val isFirstLaunch = uiState.watchlistCount == 0 && hasDismissedOnboarding == false
                     val emptyMessage = if (isFirstLaunch) {
                         "Bienvenue sur CineLog ! Votre journal est vide. Explorez nos suggestions ci-dessous ou recherchez vos œuvres préférées."
                     } else {
@@ -406,7 +333,7 @@ fun HomeScreen(
                         )
                     }
                 }
-            } else if (filteredLogs.isEmpty()) {
+            } else if (uiState.categories.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(
                         modifier = Modifier
@@ -416,7 +343,7 @@ fun HomeScreen(
                     ) {
                         EmptyState(
                             title = "Aucun résultat",
-                            message = "Aucun titre dans votre journal ne correspond à « $searchQuery ».",
+                            message = "Aucun titre dans votre journal ne correspond à « ${uiState.query} ».",
                             icon = Icons.Default.Search,
                             action = {
                                 Button(
@@ -430,79 +357,76 @@ fun HomeScreen(
                     }
                 }
             } else {
-                categoryOrder.forEach { type ->
-                    val logsForType = groupedLogs[type]
-                    val displayItems = displayItemsByType[type]
-                    if (!logsForType.isNullOrEmpty() && !displayItems.isNullOrEmpty()) {
-                        val isCollapsed = collapsedCategories.contains(type.name)
-                        item(
-                            key = "header_${type.name}",
-                            span = { GridItemSpan(maxLineSpan) }
-                        ) {
-                            CollapsibleCategoryHeader(
-                                label = stringResource(type.displayNameRes) + "s (${logsForType.size})",
-                                collapsed = isCollapsed,
-                                onToggle = { viewModel.toggleHomeCategoryCollapsed(type.name) }
-                            )
-                        }
-                        // Catégorie réduite : on n'émet aucun item, ce qui
-                        // libère immédiatement la place à l'écran pour les
-                        // catégories suivantes, sans les recharger.
-                        if (!isCollapsed) {
-                            items(
-                                displayItems,
-                                key = { display ->
-                                    when (display) {
-                                        is GroupedDisplay.Single -> "log_${display.item.id}"
-                                        is GroupedDisplay.Grouped -> "saga_${display.group.collectionId}"
-                                    }
-                                },
-                                contentType = { display -> display::class.java.simpleName }
-                            ) { display ->
+                uiState.categories.forEach { category ->
+                    val type = category.type
+                    val isCollapsed = collapsedCategories.contains(type.name)
+                    item(
+                        key = "header_${type.name}",
+                        span = { GridItemSpan(maxLineSpan) }
+                    ) {
+                        CollapsibleCategoryHeader(
+                            label = stringResource(type.displayNameRes) + "s (${category.viewingCount})",
+                            collapsed = isCollapsed,
+                            onToggle = { viewModel.toggleHomeCategoryCollapsed(type.name) }
+                        )
+                    }
+                    // Catégorie réduite : on n'émet aucun item, ce qui
+                    // libère immédiatement la place à l'écran pour les
+                    // catégories suivantes, sans les recharger.
+                    if (!isCollapsed) {
+                        items(
+                            category.items,
+                            key = { display ->
                                 when (display) {
-                                    is GroupedDisplay.Single -> {
-                                        if (viewMode == CollectionViewMode.GRID) {
-                                            val title = display.item.toCineTitle()
-                                            TitleCard(
-                                                title = title,
-                                                onClick = { onTitleClick(display.item.titleId) },
-                                                modifier = Modifier.padding(vertical = 6.dp)
-                                            )
-                                        } else {
-                                            RecentActivityRow(
-                                                log = display.item,
-                                                onTitleClick = { onTitleClick(display.item.titleId) }
-                                            )
-                                        }
+                                    is GroupedDisplay.Single -> "log_${display.item.id}"
+                                    is GroupedDisplay.Grouped -> "saga_${display.group.collectionId}"
+                                }
+                            },
+                            contentType = { display -> display::class.java.simpleName }
+                        ) { display ->
+                            when (display) {
+                                is GroupedDisplay.Single -> {
+                                    if (viewMode == CollectionViewMode.GRID) {
+                                        val title = display.item.toCineTitle()
+                                        TitleCard(
+                                            title = title,
+                                            onClick = { onTitleClick(display.item.titleId) },
+                                            modifier = Modifier.padding(vertical = 6.dp)
+                                        )
+                                    } else {
+                                        RecentActivityRow(
+                                            log = display.item,
+                                            onTitleClick = { onTitleClick(display.item.titleId) }
+                                        )
                                     }
-                                    is GroupedDisplay.Grouped -> {
-                                        val group = display.group
-                                        LaunchedEffect(group.collectionId) {
-                                            viewModel.ensureSagaSizeLoaded(group.collectionId)
-                                        }
-                                        val watchedInSaga = group.items.map { it.titleId }.distinct().size
-                                        val isSagaComplete = sagaSizeCache[group.collectionId]
-                                            ?.let { total -> total > 0 && watchedInSaga >= total } == true
-                                        if (viewMode == CollectionViewMode.GRID) {
-                                            SagaCard(
-                                                name = group.collectionName,
-                                                posterUrl = group.posterUrl,
-                                                filmCount = watchedInSaga,
-                                                onClick = { onSagaClick(group.collectionId) },
-                                                modifier = Modifier.padding(vertical = 6.dp),
-                                                isComplete = isSagaComplete
-                                            )
-                                        } else {
-                                            val latest = group.items.maxByOrNull { it.dateVue }!!
-                                            SagaActivityRow(
-                                                collectionName = group.collectionName,
-                                                posterUrl = group.posterUrl,
-                                                count = watchedInSaga,
-                                                averageNote = group.items.averageNote(),
-                                                latestDateVue = latest.dateVue,
-                                                onClick = { onSagaClick(group.collectionId) }
-                                            )
-                                        }
+                                }
+                                is GroupedDisplay.Grouped -> {
+                                    val group = display.group
+                                    LaunchedEffect(group.collectionId) {
+                                        viewModel.ensureSagaSizeLoaded(group.collectionId)
+                                    }
+                                    val watchedInSaga = group.items.map { it.titleId }.distinct().size
+                                    val isSagaComplete = sagaSizeCache[group.collectionId]
+                                        ?.let { total -> total > 0 && watchedInSaga >= total } == true
+                                    if (viewMode == CollectionViewMode.GRID) {
+                                        SagaCard(
+                                            name = group.collectionName,
+                                            posterUrl = group.posterUrl,
+                                            filmCount = watchedInSaga,
+                                            onClick = { onSagaClick(group.collectionId) },
+                                            modifier = Modifier.padding(vertical = 6.dp),
+                                            isComplete = isSagaComplete
+                                        )
+                                    } else {
+                                        val latest = group.items.maxByOrNull { it.dateVue }!!
+                                        SagaActivityRow(
+                                            collectionName = group.collectionName,
+                                            posterUrl = group.posterUrl,
+                                            count = watchedInSaga,
+                                            averageNote = group.items.averageNote(),
+                                            latestDateVue = latest.dateVue,
+                                            onClick = { onSagaClick(group.collectionId) }
+                                        )
                                     }
                                 }
                             }

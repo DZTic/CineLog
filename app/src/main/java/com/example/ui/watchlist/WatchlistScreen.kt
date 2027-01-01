@@ -65,7 +65,7 @@ import com.example.ui.components.rememberUndoSnackbarController
 import com.example.util.DateFormatter
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun WatchlistScreen(
     viewModel: WatchlistViewModel,
@@ -80,7 +80,7 @@ fun WatchlistScreen(
     val typeFilter by viewModel.watchlistTypeFilter.collectAsStateWithLifecycle()
     val genreFilter by viewModel.watchlistGenreFilter.collectAsStateWithLifecycle()
     val yearFilter by viewModel.watchlistYearFilter.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchQuery = viewModel.searchQuery
     val isRefreshing by viewModel.watchlistRefreshing.collectAsStateWithLifecycle()
     val pullToRefreshState = rememberPullToRefreshState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -208,7 +208,7 @@ fun WatchlistScreen(
                             yearFilter?.let { add("Ann\u00e9e: $it" to { viewModel.setWatchlistYearFilter(null) }) }
                         }
                         if (activeChips.isNotEmpty()) {
-                            Row(
+                            FlowRow(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(bottom = 8.dp),

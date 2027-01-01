@@ -2,6 +2,7 @@ package com.example.ui.watchlist
 
 import android.util.Log
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
@@ -54,9 +55,6 @@ class WatchlistViewModel(
     val allWatchlist: StateFlow<List<DbWatchlist>?> = repository.allWatchlist
         .stateIn(viewModelScope, sharingStarted, null)
 
-    val allLogs: StateFlow<List<DbLogEntry>?> = repository.allLogs
-        .stateIn(viewModelScope, sharingStarted, null)
-
     val collectionCache: StateFlow<Map<String, CachedSaga>> = repository.collectionCache
         .map { list -> list.associate { it.titleId to CachedSaga(it.collectionId, it.collectionName, it.collectionPosterUrl) } }
         .stateIn(viewModelScope, sharingStarted, emptyMap())
@@ -73,9 +71,13 @@ class WatchlistViewModel(
     }
 
     private val _searchQuery = MutableStateFlow("")
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
+
+    /** Text of the search field: Compose state, so that no character is lost (#174). */
+    val searchQuery: String get() = searchText.value
+    private val searchText = mutableStateOf("")
 
     fun setSearchQuery(query: String) {
+        searchText.value = query
         _searchQuery.value = query
     }
 
@@ -176,11 +178,11 @@ class WatchlistViewModel(
 
     val uiState: StateFlow<WatchlistUiState> = combine(
         allWatchlist.filterNotNull(),
-        allLogs.filterNotNull(),
+        repository.watchedTitleIds,
         collectionCache,
         filterSortParams
-    ) { rawWatchlist, logs, cache, params ->
-        computeWatchlistUiState(rawWatchlist, logs, cache, params)
+    ) { rawWatchlist, watchedTitleIds, cache, params ->
+        computeWatchlistUiState(rawWatchlist, watchedTitleIds, cache, params)
     }
         .flowOn(defaultDispatcher)
         .stateIn(
@@ -191,7 +193,7 @@ class WatchlistViewModel(
 
     private fun computeWatchlistUiState(
         rawWatchlist: List<DbWatchlist>,
-        logs: List<DbLogEntry>,
+        watchedTitleIds: Set<String>,
         cache: Map<String, CachedSaga>,
         params: FilterSortParams
     ): WatchlistUiState {
@@ -209,7 +211,6 @@ class WatchlistViewModel(
             }
         }
 
-        val watchedTitleIds = logs.map { it.titleId }.toSet()
         val watchedFiltered = backfilledWatchlist.filter { it.titleId !in watchedTitleIds }
 
         val typeScopedEntries = watchedFiltered.filter { entry ->

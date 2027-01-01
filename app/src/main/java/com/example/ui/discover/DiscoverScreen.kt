@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -66,11 +67,8 @@ fun DiscoverScreen(
     val discoverLoading by viewModel.discoverLoading.collectAsStateWithLifecycle()
     val animeLoading by viewModel.animeLoading.collectAsStateWithLifecycle()
     val discoverError by viewModel.discoverError.collectAsStateWithLifecycle()
-    val watchlist by viewModel.allWatchlist.collectAsStateWithLifecycle()
-    val watchlistTitleIds = remember(watchlist) { watchlist.map { it.titleId }.toSet() }
-
-    val allLogs by viewModel.allLogs.collectAsStateWithLifecycle()
-    val watchedTitleIds = remember(allLogs) { allLogs.map { it.titleId }.toSet() }
+    val watchlistTitleIds by viewModel.watchlistTitleIds.collectAsStateWithLifecycle()
+    val watchedTitleIds by viewModel.watchedTitleIds.collectAsStateWithLifecycle()
 
     val filteredFilms = remember(trendingFilms, watchedTitleIds) {
         trendingFilms.filter { it.id !in watchedTitleIds }
@@ -157,6 +155,8 @@ fun DiscoverScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    // The last chips were cut off with a large font (#181).
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {

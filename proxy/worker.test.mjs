@@ -39,6 +39,7 @@ describe("Cloudflare Worker TMDB Proxy", () => {
 
     assert.equal(response.status, 405);
     assert.equal(response.headers.get("Allow"), "GET");
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
   });
 
   it("should reject disallowed paths with 404", async () => {
@@ -196,6 +197,8 @@ describe("Cloudflare Worker TMDB Proxy", () => {
     assert.equal(response.status, 404);
     assert.equal(waitUntilPromises.length, 0);
     assert.equal(mockCacheStore.size, 0);
+    // Nor may the app: it kept a 404 for 24 h (#188).
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
   });
 
   describe("rate limiting (#162)", () => {
@@ -243,6 +246,7 @@ describe("Cloudflare Worker TMDB Proxy", () => {
       const res = await worker.fetch(ipRequest("/movie/550"), env);
       assert.equal(res.status, 429);
       assert.equal(res.headers.get("Retry-After"), "60");
+      assert.equal(res.headers.get("Cache-Control"), "no-store");
       assert.deepEqual(rl.calls, ["203.0.113.7"]);
     });
   });

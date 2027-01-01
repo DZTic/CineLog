@@ -18,23 +18,22 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import okhttp3.Cache
 import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
-import java.io.File
-import java.util.concurrent.TimeUnit
 import com.example.util.DateFormatter
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 
 enum class TitleType {
     FILM, SERIE, ANIME;
@@ -111,7 +110,11 @@ data class ProfileStats(
     /** Distinct logged titles whose metadata (genres, runtime…) is known (#154). */
     val titlesWithMetadata: Int = 0,
     /** Distinct logged titles; metadata-based stats cover [titlesWithMetadata] of them. */
-    val distinctTitles: Int = 0
+    val distinctTitles: Int = 0,
+    /** Distinct logged titles of each type. */
+    val titlesByType: Map<TitleType, Int> = emptyMap(),
+    /** Rated viewings per half star, from 0.5 to 5; empty without any viewing. */
+    val scoreDistribution: List<Pair<Float, Int>> = emptyList()
 )
 
 // Informations enrichies recuperées depuis la fiche détaillée d'un titre
@@ -337,48 +340,7 @@ class Repository(
 
     private val tag = "Repository"
 
-    private val okHttpClient: OkHttpClient by lazy {
-        val builder = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-        builder.addInterceptor { chain ->
-            val request = chain.request().newBuilder()
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 CineLog/1.0")
-                .build()
-            chain.proceed(request)
-        }
-
-        context?.cacheDir?.let { cacheDir ->
-            builder.cache(Cache(File(cacheDir, "http_cache"), 10L * 1024 * 1024))
-        }
-
-        if (BuildConfig.DEBUG) {
-            val logging = HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BODY
-                // Never let the TMDB v4 access token leak into logcat.
-                redactHeader("Authorization")
-                redactHeader("Cookie")
-            }
-            builder.addInterceptor(logging)
-        }
-
-        builder.addNetworkInterceptor { chain ->
-            val request = chain.request()
-            val response = chain.proceed(request)
-            val path = request.url.encodedPath
-            val maxAge = when {
-                path.contains("trending") || path.contains("discover") || path.contains("top/anime") -> 3600
-                path.contains("search") || path.endsWith("/anime") -> 300
-                path.contains("movie/") || path.contains("tv/") || path.contains("collection/") || path.contains("/full") -> 86400
-                else -> 300
-            }
-            response.newBuilder()
-                .header("Cache-Control", "public, max-age=$maxAge")
-                .build()
-        }
-
-        builder.build()
-    }
+    private val okHttpClient: OkHttpClient by lazy { buildHttpClient(context?.cacheDir) }
 
     private val jikanOkHttpClient: OkHttpClient by lazy {
         okHttpClient.newBuilder()
@@ -438,6 +400,16 @@ class Repository(
 
     val allLogs: Flow<List<DbLogEntry>> = logDao.getAllLogs()
 
+    /**
+     * Ids, counts: what most screens need, without reading whole tables (#185). Room runs a query
+     * again on any write to its table, hence distinctUntilChanged.
+     */
+    val watchedTitleIds: Flow<Set<String>> = logDao.observeWatchedTitleIds()
+        .map { it.toSet() }
+        .distinctUntilChanged()
+
+    suspend fun hasLogs(): Boolean = logDao.hasLogs()
+
     fun getLogsForTitle(titleId: String): Flow<List<DbLogEntry>> = logDao.getLogsForTitle(titleId)
 
     /**
@@ -470,7 +442,14 @@ class Repository(
 
     val allWatchlist: Flow<List<DbWatchlist>> = watchlistDao.getAllWatchlist()
 
-    fun isInWatchlist(titleId: String): Flow<Boolean> = watchlistDao.isInWatchlist(titleId)
+    val watchlistTitleIds: Flow<Set<String>> = watchlistDao.observeTitleIds()
+        .map { it.toSet() }
+        .distinctUntilChanged()
+
+    val watchlistCount: Flow<Int> = watchlistDao.observeCount().distinctUntilChanged()
+
+    fun isInWatchlist(titleId: String): Flow<Boolean> =
+        watchlistDao.isInWatchlist(titleId).distinctUntilChanged()
 
     suspend fun addToWatchlist(item: DbWatchlist) = withContext(Dispatchers.IO) {
         watchlistDao.insertWatchlist(item)
@@ -600,7 +579,20 @@ class Repository(
         }
     }
 
+    /** Written at once: one write per film notified every screen as many times (#185). */
+    private suspend fun cacheSaga(saga: TmdbCollectionDetail, posterUrl: String?) {
+        if (saga.name.isNotBlank()) {
+            collectionCacheDao.upsertAll(
+                saga.parts.map { DbCollectionCache("movie_${it.id}", saga.id, saga.name, posterUrl) }
+            )
+        }
+        // The whole saga, the film being viewed included (#165).
+        sagaSizeDao.upsert(DbSagaSize(saga.id, saga.parts.size))
+    }
+
     val allCustomLists: Flow<List<DbCustomList>> = customListDao.getAllCustomLists()
+
+    val customListCount: Flow<Int> = customListDao.observeCount().distinctUntilChanged()
 
     fun getCustomListById(listId: Int): Flow<DbCustomList?> = customListDao.getCustomListById(listId)
 
@@ -781,11 +773,7 @@ class Repository(
                 }
                 .filter { it.id != excludeTitleId }
                 .sortedBy { it.year }
-                .also { titles ->
-                    titles.forEach { cacheCollectionInfo(it.id, collection.id, collection.name, posterUrl) }
-                    // The whole saga, excluded title included (#165).
-                    sagaSizeDao.upsert(DbSagaSize(collection.id, collection.parts.size))
-                }
+                .also { cacheSaga(collection, posterUrl) }
         }
 
     val sagaSizeCache: Flow<List<DbSagaSize>> = sagaSizeDao.getAll()
@@ -835,8 +823,7 @@ class Repository(
                     )
                 }
                 .sortedBy { it.year }
-            titles.forEach { cacheCollectionInfo(it.id, collection.id, collection.name, posterUrl) }
-            sagaSizeDao.upsert(DbSagaSize(collection.id, titles.size))
+            cacheSaga(collection, posterUrl)
             info to titles
         }
 
@@ -1288,7 +1275,7 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
 
     // Calcule l'ensemble des statistiques du profil à partir des logs et
     // des métadonnées enrichies disponibles dans le cache local.
-    fun getProfileStats(logs: List<DbLogEntry>, watchlist: List<DbWatchlist>): ProfileStats {
+    fun getProfileStats(logs: List<DbLogEntry>): ProfileStats {
         if (logs.isEmpty()) return ProfileStats()
 
         val totalLogs = logs.size
@@ -1339,6 +1326,11 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
             .mapNotNull { log -> titleMetaCache[log.titleId]?.runtime }
             .sum()
 
+        val viewingsPerHalfStar = logs.filter { it.isRated }
+            .groupingBy { (it.note * 2).roundToInt().coerceIn(1, 10) }
+            .eachCount()
+        val scoreDistribution = (1..10).map { halfStars -> halfStars / 2f to (viewingsPerHalfStar[halfStars] ?: 0) }
+
         return ProfileStats(
             totalLogs = totalLogs,
             averageScore = averageScore,
@@ -1352,7 +1344,9 @@ private fun TitleMeta.toDbTitleMetaCache(titleId: String): DbTitleMetaCache {
             communityScoreDelta = communityScoreDelta,
             totalRuntimeMinutes = totalRuntimeMinutes,
             titlesWithMetadata = titlesWithMetadata,
-            distinctTitles = distinctTitles.size
+            distinctTitles = distinctTitles.size,
+            titlesByType = logs.distinctBy { it.titleId }.groupingBy { TitleType.fromDb(it.titleType) }.eachCount(),
+            scoreDistribution = scoreDistribution
         )
     }
 

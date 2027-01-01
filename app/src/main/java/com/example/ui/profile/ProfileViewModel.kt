@@ -10,7 +10,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class ProfileViewModel(
     private val repository: Repository
@@ -36,25 +35,17 @@ class ProfileViewModel(
             }
         }
     }
-    // Everything below is null until Room has answered: an empty list means there is nothing (#180).
-    val allLogs: StateFlow<List<DbLogEntry>?> = repository.allLogs
+    // Null until Room has answered: zero means there is nothing (#180).
+    val customListCount: StateFlow<Int?> = repository.customListCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
-    val allWatchlist: StateFlow<List<DbWatchlist>?> = repository.allWatchlist
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
-    val allCustomLists: StateFlow<List<DbCustomList>?> = repository.allCustomLists
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
-
+    /** Everything the screen shows about the viewings, computed off the main thread (#185). */
     val profileStats: StateFlow<ProfileStats?> = combine(
-        allLogs.filterNotNull(),
-        allWatchlist.filterNotNull(),
+        repository.allLogs,
         repository.titleMetaCacheFlow
-    ) { logs, watchlist, _ ->
-        withContext(Dispatchers.Default) {
-            repository.getProfileStats(logs, watchlist)
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    ) { logs, _ -> repository.getProfileStats(logs) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _profileRefreshing = MutableStateFlow(false)
     val profileRefreshing: StateFlow<Boolean> = _profileRefreshing.asStateFlow()
@@ -72,7 +63,7 @@ class ProfileViewModel(
             _profileRefreshing.value = true
             _profileError.value = null
             try {
-                repository.enrichLogMetadata(allLogs.value ?: repository.allLogs.first())
+                repository.enrichLogMetadata(repository.allLogs.first())
                 delay(600)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

@@ -1,6 +1,7 @@
 package com.example.ui.home
 
 import android.util.Log
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
@@ -8,6 +9,7 @@ import com.example.ui.CachedSaga
 import com.example.ui.CollectionViewMode
 import com.example.util.NetworkMonitor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -18,21 +20,42 @@ import kotlinx.coroutines.launch
 class HomeViewModel(
     private val repository: Repository,
     private val preferenceManager: PreferenceManager,
-    private val networkMonitor: NetworkMonitor? = null
+    private val networkMonitor: NetworkMonitor? = null,
+    defaultDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
     private val tag = "HomeViewModel"
 
-    /** Null until Room has answered: an empty list means a journal that really is empty (#180). */
-    val allLogs: StateFlow<List<DbLogEntry>?> = repository.allLogs
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    private val _searchQuery = MutableStateFlow("")
 
-    /** Null until Room has answered (#180). */
-    val allWatchlist: StateFlow<List<DbWatchlist>?> = repository.allWatchlist
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    /**
+     * Text of the search field. Compose state rather than a flow: a field fed by a flow gets its
+     * own text back late, and loses characters when typing fast (#174).
+     */
+    val searchQuery: String get() = searchText.value
+    private val searchText = mutableStateOf("")
 
-    val collectionCache: StateFlow<Map<String, CachedSaga>> = repository.collectionCache
+    fun setSearchQuery(query: String) {
+        searchText.value = query
+        _searchQuery.value = query
+    }
+
+    private val sagaByTitleId: Flow<Map<String, CachedSaga>> = repository.collectionCache
         .map { list -> list.associate { it.titleId to CachedSaga(it.collectionId, it.collectionName, it.collectionPosterUrl) } }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+        // Written each time a title is opened, mostly with the same content.
+        .distinctUntilChanged()
+
+    private val journal: Flow<HomeJournal> = combine(repository.allLogs, sagaByTitleId, ::buildHomeJournal)
+        .flowOn(defaultDispatcher)
+
+    /** Loading until Room has answered: an empty journal is one that really is empty (#180). */
+    val uiState: StateFlow<HomeUiState> = combine(
+        journal,
+        repository.watchlistCount,
+        _searchQuery,
+        ::buildHomeUiState
+    )
+        .flowOn(defaultDispatcher)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), HomeUiState())
 
     val sagaSizeCache: StateFlow<Map<Int, Int>> = repository.sagaSizeCache
         .map { list -> list.associate { it.collectionId to it.totalFilms } }
@@ -47,13 +70,6 @@ class HomeViewModel(
     fun setHomeViewMode(mode: CollectionViewMode) {
         _homeViewMode.value = mode
         viewModelScope.launch(Dispatchers.IO) { preferenceManager.updateHomeViewMode(mode.name) }
-    }
-
-    private val _searchQuery = MutableStateFlow("")
-    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
-
-    fun setSearchQuery(query: String) {
-        _searchQuery.value = query
     }
 
     private val _homeCollapsedCategories = MutableStateFlow(
@@ -109,7 +125,7 @@ class HomeViewModel(
                     .drop(1)
                     .filter { it }
                     .collect {
-                        if (allLogs.value?.isEmpty() == true && (_trendingFilms.value.isEmpty() || _trendingSeries.value.isEmpty())) {
+                        if (uiState.value.isJournalEmpty && (_trendingFilms.value.isEmpty() || _trendingSeries.value.isEmpty())) {
                             loadSuggestionsIfNeeded()
                         }
                     }
@@ -126,8 +142,7 @@ class HomeViewModel(
         if (suggestionsJob?.isActive == true) return
 
         suggestionsJob = viewModelScope.launch {
-            val currentLogs = repository.allLogs.first()
-            if (!force && currentLogs.isNotEmpty()) {
+            if (!force && repository.hasLogs()) {
                 return@launch
             }
             loadSuggestionsInternal()
