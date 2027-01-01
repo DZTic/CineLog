@@ -74,13 +74,10 @@ fun DetailScreen(
     val error by viewModel.detailError.collectAsStateWithLifecycle()
     val customLists by viewModel.allCustomLists.collectAsStateWithLifecycle()
 
-    val watchlist by viewModel.allWatchlist.collectAsStateWithLifecycle()
+    val isInWatchlist by viewModel.isInWatchlist.collectAsStateWithLifecycle()
     val collectionTitles by viewModel.collectionTitles.collectAsStateWithLifecycle()
     val collectionTitlesToAdd by viewModel.collectionTitlesToAdd.collectAsStateWithLifecycle()
     val seasonProgress by viewModel.currentSeasonProgress.collectAsStateWithLifecycle()
-    val isInWatchlist = remember(watchlist, titleId) {
-        watchlist.any { it.titleId == titleId }
-    }
 
     var showListDialog by remember { mutableStateOf(false) }
     var logToDelete by remember { mutableStateOf<DbLogEntry?>(null) }

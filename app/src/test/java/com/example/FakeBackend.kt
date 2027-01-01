@@ -7,10 +7,13 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.AppDatabase
+import com.example.data.CustomListDao
 import com.example.data.JikanApiService
+import com.example.data.LogDao
 import com.example.data.PreferenceManager
 import com.example.data.Repository
 import com.example.data.TmdbApiService
+import com.example.data.WatchlistDao
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.job
@@ -24,6 +27,9 @@ import java.util.concurrent.CopyOnWriteArrayList
  * arguments) and are listed in [requests]. By default every call fails, as when offline.
  */
 class FakeBackend(
+    wrapLogDao: (LogDao) -> LogDao = { it },
+    wrapWatchlistDao: (WatchlistDao) -> WatchlistDao = { it },
+    wrapCustomListDao: (CustomListDao) -> CustomListDao = { it },
     private val answer: (String, Array<Any?>) -> Any = { _, _ -> throw IOException("offline") }
 ) {
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -34,9 +40,9 @@ class FakeBackend(
         .build()
 
     val repository = Repository(
-        logDao = database.logDao(),
-        watchlistDao = database.watchlistDao(),
-        customListDao = database.customListDao(),
+        logDao = wrapLogDao(database.logDao()),
+        watchlistDao = wrapWatchlistDao(database.watchlistDao()),
+        customListDao = wrapCustomListDao(database.customListDao()),
         seasonProgressDao = database.seasonProgressDao(),
         collectionCacheDao = database.collectionCacheDao(),
         sagaSizeDao = database.sagaSizeDao(),

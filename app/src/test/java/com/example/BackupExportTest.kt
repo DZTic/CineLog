@@ -25,6 +25,8 @@ class BackupExportTest {
     }
 
     private class FakeLogDao : LogDao {
+        override fun observeWatchedTitleIds(): Flow<List<String>> = flowOf(emptyList())
+        override suspend fun hasLogs(): Boolean = false
         val logs = mutableListOf<DbLogEntry>()
         override fun getAllLogs(): Flow<List<DbLogEntry>> = flowOf(logs)
         override suspend fun getAllLogsList(): List<DbLogEntry> = logs
@@ -36,6 +38,8 @@ class BackupExportTest {
     }
 
     private class FakeWatchlistDao : WatchlistDao {
+        override fun observeCount(): Flow<Int> = flowOf(0)
+        override fun observeTitleIds(): Flow<List<String>> = flowOf(emptyList())
         val watchlist = mutableListOf<DbWatchlist>()
         override fun getAllWatchlist(): Flow<List<DbWatchlist>> = flowOf(watchlist)
         override suspend fun getAllWatchlistList(): List<DbWatchlist> = watchlist
@@ -48,6 +52,7 @@ class BackupExportTest {
     }
 
     private class FakeCustomListDao : CustomListDao {
+        override fun observeCount(): Flow<Int> = flowOf(0)
         val lists = mutableListOf<DbCustomList>()
         val titles = mutableListOf<DbCustomListTitle>()
         override fun getAllCustomLists(): Flow<List<DbCustomList>> = flowOf(lists)
@@ -97,6 +102,7 @@ class BackupExportTest {
     }
 
     private class FakeCollectionCacheDao : CollectionCacheDao {
+        override suspend fun upsertAll(entries: List<DbCollectionCache>) {}
         val list = mutableListOf<DbCollectionCache>()
         override fun getAll(): Flow<List<DbCollectionCache>> = flowOf(list)
         override suspend fun upsert(entry: DbCollectionCache) {
@@ -315,7 +321,7 @@ class BackupExportTest {
             DbLogEntry(id = 1, titleId = "movie_100", titleType = "FILM", titleName = "Inception", titlePosterUrl = null, dateVue = 1700000000000L, note = 5.0f, critique = "", revisionnage = false, spoiler = false)
         )
 
-        val stats = repo.getProfileStats(logs, emptyList())
+        val stats = repo.getProfileStats(logs)
         assertEquals(1, stats.totalLogs)
         assertEquals(2, stats.topGenres.size)
         assertEquals("Action", stats.topGenres[0].first)

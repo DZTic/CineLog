@@ -30,11 +30,11 @@ class SagaDetailViewModel(
     private val _sagaTitles = MutableStateFlow<List<CineTitle>>(emptyList())
     val sagaTitles: StateFlow<List<CineTitle>> = _sagaTitles.asStateFlow()
 
-    val allLogs: StateFlow<List<DbLogEntry>> = repository.allLogs
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val watchedTitleIds: StateFlow<Set<String>> = repository.watchedTitleIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
-    val allWatchlist: StateFlow<List<DbWatchlist>> = repository.allWatchlist
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val watchlistTitleIds: StateFlow<Set<String>> = repository.watchlistTitleIds
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptySet())
 
     private var loadedCollectionId: Int? = null
     private var loadJob: Job? = null

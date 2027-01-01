@@ -57,15 +57,13 @@ fun SagaDetailScreen(
     val sagaTitles by viewModel.sagaTitles.collectAsStateWithLifecycle()
     val loading by viewModel.sagaLoading.collectAsStateWithLifecycle()
     val error by viewModel.sagaError.collectAsStateWithLifecycle()
-    val allLogs by viewModel.allLogs.collectAsStateWithLifecycle()
-    val allWatchlist by viewModel.allWatchlist.collectAsStateWithLifecycle()
+    val watchedTitleIds by viewModel.watchedTitleIds.collectAsStateWithLifecycle()
+    val watchlistTitleIds by viewModel.watchlistTitleIds.collectAsStateWithLifecycle()
 
     LaunchedEffect(collectionId) {
         viewModel.loadSagaDetail(collectionId)
     }
 
-    val watchedTitleIds = remember(allLogs) { allLogs.map { it.titleId }.toSet() }
-    val watchlistTitleIds = remember(allWatchlist) { allWatchlist.map { it.titleId }.toSet() }
     val watchedCount = remember(sagaTitles, watchedTitleIds) {
         sagaTitles.count { it.id in watchedTitleIds }
     }

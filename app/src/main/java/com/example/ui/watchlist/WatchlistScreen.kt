@@ -80,7 +80,7 @@ fun WatchlistScreen(
     val typeFilter by viewModel.watchlistTypeFilter.collectAsStateWithLifecycle()
     val genreFilter by viewModel.watchlistGenreFilter.collectAsStateWithLifecycle()
     val yearFilter by viewModel.watchlistYearFilter.collectAsStateWithLifecycle()
-    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchQuery = viewModel.searchQuery
     val isRefreshing by viewModel.watchlistRefreshing.collectAsStateWithLifecycle()
     val pullToRefreshState = rememberPullToRefreshState()
     val snackbarHostState = remember { SnackbarHostState() }

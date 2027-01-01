@@ -84,7 +84,7 @@ class TitleMetaCacheTest {
         repository.loadTitleMetaCacheFromDb()
 
         assertEquals(2, dao.getAllList().size)
-        val stats = repository.getProfileStats(listOf(log(1, "offline_1"), log(2, "offline_2")), emptyList())
+        val stats = repository.getProfileStats(listOf(log(1, "offline_1"), log(2, "offline_2")))
         assertEquals(2, stats.titlesWithMetadata)
         assertEquals(2, stats.distinctTitles)
         assertEquals(240, stats.totalRuntimeMinutes)
@@ -125,7 +125,7 @@ class TitleMetaCacheTest {
 
         repository.enrichLogMetadata(logs)
 
-        val stats = repository.getProfileStats(logs, emptyList())
+        val stats = repository.getProfileStats(logs)
         assertEquals(listOf("Drame" to 1), stats.topGenres)
         assertEquals(1, stats.titlesWithMetadata)
         assertEquals(2, stats.distinctTitles)
@@ -164,6 +164,6 @@ class TitleMetaCacheTest {
 
         assertEquals(1_200, querySizes.sum())
         assertTrue("query sizes: $querySizes", querySizes.all { it <= 999 })
-        assertEquals(1_200, recordingRepository.getProfileStats(logs, emptyList()).titlesWithMetadata)
+        assertEquals(1_200, recordingRepository.getProfileStats(logs).titlesWithMetadata)
     }
 }

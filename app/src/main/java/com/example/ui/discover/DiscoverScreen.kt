@@ -67,11 +67,8 @@ fun DiscoverScreen(
     val discoverLoading by viewModel.discoverLoading.collectAsStateWithLifecycle()
     val animeLoading by viewModel.animeLoading.collectAsStateWithLifecycle()
     val discoverError by viewModel.discoverError.collectAsStateWithLifecycle()
-    val watchlist by viewModel.allWatchlist.collectAsStateWithLifecycle()
-    val watchlistTitleIds = remember(watchlist) { watchlist.map { it.titleId }.toSet() }
-
-    val allLogs by viewModel.allLogs.collectAsStateWithLifecycle()
-    val watchedTitleIds = remember(allLogs) { allLogs.map { it.titleId }.toSet() }
+    val watchlistTitleIds by viewModel.watchlistTitleIds.collectAsStateWithLifecycle()
+    val watchedTitleIds by viewModel.watchedTitleIds.collectAsStateWithLifecycle()
 
     val filteredFilms = remember(trendingFilms, watchedTitleIds) {
         trendingFilms.filter { it.id !in watchedTitleIds }

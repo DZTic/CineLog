@@ -86,12 +86,15 @@ class LoadingStateTest {
         repository = Repository(
             logDao = object : LogDao by logDao {
                 override fun getAllLogs(): Flow<List<DbLogEntry>> = logDao.getAllLogs().onceReady()
+                override fun observeWatchedTitleIds(): Flow<List<String>> = logDao.observeWatchedTitleIds().onceReady()
             },
             watchlistDao = object : WatchlistDao by watchlistDao {
                 override fun getAllWatchlist(): Flow<List<DbWatchlist>> = watchlistDao.getAllWatchlist().onceReady()
+                override fun observeCount(): Flow<Int> = watchlistDao.observeCount().onceReady()
             },
             customListDao = object : CustomListDao by customListDao {
                 override fun getAllCustomLists(): Flow<List<DbCustomList>> = customListDao.getAllCustomLists().onceReady()
+                override fun observeCount(): Flow<Int> = customListDao.observeCount().onceReady()
                 override fun getCustomListTitles(listId: Int): Flow<List<DbCustomListTitle>> =
                     customListDao.getCustomListTitles(listId).onceReady()
             },

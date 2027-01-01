@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -34,23 +35,25 @@ class DetailViewModel(
 
     /** Saga titles "Tout ajouter" would add: neither watched nor in the watchlist yet (#166). */
     val collectionTitlesToAdd: StateFlow<List<CineTitle>> =
-        combine(_collectionTitles, repository.allWatchlist, repository.allLogs) { titles, watchlist, logs ->
-            if (titles.isEmpty()) return@combine emptyList()
-            val excludedIds = watchlist.mapTo(HashSet()) { it.titleId }
-            logs.mapTo(excludedIds) { it.titleId }
-            titles.filterNot { it.id in excludedIds }
+        combine(
+            _collectionTitles, repository.watchlistTitleIds, repository.watchedTitleIds
+        ) { titles, watchlistIds, watchedIds ->
+            titles.filterNot { it.id in watchlistIds || it.id in watchedIds }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _currentSeasonProgress = MutableStateFlow<Map<Int, SeasonStatus>>(emptyMap())
     val currentSeasonProgress: StateFlow<Map<Int, SeasonStatus>> = _currentSeasonProgress.asStateFlow()
 
-    val allWatchlist: StateFlow<List<DbWatchlist>> = repository.allWatchlist
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val loadedTitleId = MutableStateFlow<String?>(null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val isInWatchlist: StateFlow<Boolean> = loadedTitleId
+        .flatMapLatest { id -> if (id == null) flowOf(false) else repository.isInWatchlist(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val allCustomLists: StateFlow<List<DbCustomList>> = repository.allCustomLists
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private var loadedTitleId: String? = null
     private var loadJob: Job? = null
     private var collectionJob: Job? = null
 
@@ -59,11 +62,11 @@ class DetailViewModel(
      * there, and so the scroll position, instead of starting over (#167). Only an error is retried.
      */
     fun loadTitleDetail(titleId: String) {
-        if (titleId == loadedTitleId && _detailError.value == null) {
+        if (titleId == loadedTitleId.value && _detailError.value == null) {
             _currentTitle.value?.let(::loadCollectionIfMissing)
             return
         }
-        loadedTitleId = titleId
+        loadedTitleId.value = titleId
         loadJob?.cancel()
         collectionJob?.cancel()
 

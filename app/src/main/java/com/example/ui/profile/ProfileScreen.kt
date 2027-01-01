@@ -26,12 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.DbLogEntry
 import com.example.data.ProfileStats
 import com.example.data.TitleType
 import com.example.data.UNRATED
-import com.example.data.averageNote
-import com.example.data.isRated
 import com.example.ui.profile.ProfileViewModel
 import com.example.ui.components.EmptyState
 import com.example.ui.components.SkeletonProfileContent
@@ -48,9 +45,7 @@ fun ProfileScreen(
     onNavigateToSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val loadedLogs by viewModel.allLogs.collectAsStateWithLifecycle()
-    val loadedWatchlist by viewModel.allWatchlist.collectAsStateWithLifecycle()
-    val loadedCustomLists by viewModel.allCustomLists.collectAsStateWithLifecycle()
+    val loadedCustomListCount by viewModel.customListCount.collectAsStateWithLifecycle()
     val loadedStats by viewModel.profileStats.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.profileRefreshing.collectAsStateWithLifecycle()
     val pullToRefreshState = rememberPullToRefreshState()
@@ -107,11 +102,9 @@ fun ProfileScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            val logs = loadedLogs
-            val watchlist = loadedWatchlist
-            val customLists = loadedCustomLists
+            val customListCount = loadedCustomListCount
             val stats = loadedStats
-            if (isRefreshing || logs == null || watchlist == null || customLists == null || stats == null) {
+            if (isRefreshing || customListCount == null || stats == null) {
                 SkeletonProfileContent(modifier = Modifier.testTag("profile_loading"))
             } else {
                 Column(
@@ -151,7 +144,7 @@ fun ProfileScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "${customLists.size} liste(s) personnalisée(s)",
+                                        text = "$customListCount liste(s) personnalisée(s)",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -165,7 +158,7 @@ fun ProfileScreen(
                         }
                     }
 
-                    if (logs.isEmpty()) {
+                    if (stats.totalLogs == 0) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -178,7 +171,7 @@ fun ProfileScreen(
                         }
                     } else {
                         // Key Stats Rows
-                        StatsOverviewPanel(logs = logs, watchlistCount = watchlist.size)
+                        StatsOverviewPanel(stats = stats)
 
                         // Nouvelles statistiques issue #29
                         StreakCard(stats = stats)
@@ -202,13 +195,13 @@ fun ProfileScreen(
                         MostProductiveYearCard(stats = stats)
 
                         // 1. Segmented Bar: Proportion of FILM / SERIE / ANIME
-                        TypeDistributionCard(logs = logs)
+                        TypeDistributionCard(stats = stats)
 
                         // 2. Activity Chart: Month by Month
                         MonthlyActivityCard(stats = stats)
 
                         // 3. Score Distribution Histogram
-                        ScoreDistributionCard(logs = logs)
+                        ScoreDistributionCard(stats = stats)
                     }
                 }
             }
@@ -218,15 +211,9 @@ fun ProfileScreen(
 
 @Composable
 fun StatsOverviewPanel(
-    logs: List<DbLogEntry>,
-    watchlistCount: Int,
+    stats: ProfileStats,
     modifier: Modifier = Modifier
 ) {
-    // Titles, not viewings: rewatches have their own counter (#165).
-    val totalCount = remember(logs) { logs.distinctBy { it.titleId }.size }
-    val averageScore = remember(logs) { logs.averageNote() }
-    val rewatchedCount = logs.count { it.revisionnage }
-
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -240,7 +227,8 @@ fun StatsOverviewPanel(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "$totalCount",
+                    // Titles, not viewings: rewatches have their own counter (#165).
+                    text = "${stats.distinctTitles}",
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -248,7 +236,7 @@ fun StatsOverviewPanel(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = if (averageScore > UNRATED) String.format("%.2f", averageScore) else "–",
+                    text = if (stats.averageScore > UNRATED) String.format("%.2f", stats.averageScore) else "–",
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = StarGold
                 )
@@ -256,7 +244,7 @@ fun StatsOverviewPanel(
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    text = "$rewatchedCount",
+                    text = "${stats.rewatchCount}",
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = CinemaTertiary
                 )
@@ -268,15 +256,14 @@ fun StatsOverviewPanel(
 
 @Composable
 fun TypeDistributionCard(
-    logs: List<DbLogEntry>,
+    stats: ProfileStats,
     modifier: Modifier = Modifier
 ) {
     // Same unit as "Titres vus" above (#165).
-    val titles = remember(logs) { logs.distinctBy { it.titleId } }
-    val total = titles.size.toFloat()
-    val films = titles.count { it.titleType == TitleType.FILM.name }.toFloat()
-    val series = titles.count { it.titleType == TitleType.SERIE.name }.toFloat()
-    val animes = titles.count { it.titleType == TitleType.ANIME.name }.toFloat()
+    val total = stats.distinctTitles.toFloat()
+    val films = (stats.titlesByType[TitleType.FILM] ?: 0).toFloat()
+    val series = (stats.titlesByType[TitleType.SERIE] ?: 0).toFloat()
+    val animes = (stats.titlesByType[TitleType.ANIME] ?: 0).toFloat()
 
     val filmPercent = if (total > 0) films / total else 0f
     val seriesPercent = if (total > 0) series / total else 0f
@@ -471,21 +458,10 @@ fun MonthlyActivityCard(
 
 @Composable
 fun ScoreDistributionCard(
-    logs: List<DbLogEntry>,
+    stats: ProfileStats,
     modifier: Modifier = Modifier
 ) {
-    // Collect count for each half-star from 0.5 to 5.0 (10 steps)
-    val scoreMap = remember(logs) {
-        val steps = listOf(0.5f, 1.0f, 1.5f, 2.0f, 2.5f, 3.0f, 3.5f, 4.0f, 4.5f, 5.0f)
-        val counts = steps.associateWith { 0 }.toMutableMap()
-        logs.filter { it.isRated }.forEach { log ->
-            val nearestStep = steps.minByOrNull { Math.abs(it - log.note) } ?: 3.0f
-            counts[nearestStep] = (counts[nearestStep] ?: 0) + 1
-        }
-        counts.toSortedMap()
-    }
-
-    val maxScoreCount = remember(scoreMap) { scoreMap.values.maxOrNull() ?: 1 }
+    val maxScoreCount = stats.scoreDistribution.maxOfOrNull { it.second } ?: 0
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -505,7 +481,7 @@ fun ScoreDistributionCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                scoreMap.forEach { (score, count) ->
+                stats.scoreDistribution.forEach { (score, count) ->
                     val fraction = if (maxScoreCount > 0) count.toFloat() / maxScoreCount.toFloat() else 0f
                     Row(
                         modifier = Modifier.fillMaxWidth(),

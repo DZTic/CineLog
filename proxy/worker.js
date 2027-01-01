@@ -78,26 +78,31 @@ function getCacheMaxAge(pathname) {
   return 300;
 }
 
+/** An error is never cached, by the app or on the way: a retry must reach the proxy (#188). */
+function errorResponse(message, status, headers = {}) {
+  return new Response(message, {
+    status,
+    headers: { ...headers, "Cache-Control": "no-store" },
+  });
+}
+
 export default {
   async fetch(request, env, ctx) {
     // Read-only proxy: anything but GET has no business here.
     if (request.method !== "GET") {
-      return new Response("Method not allowed", {
-        status: 405,
-        headers: { Allow: "GET" },
-      });
+      return errorResponse("Method not allowed", 405, { Allow: "GET" });
     }
 
     const url = new URL(request.url);
 
     if (!ALLOWED_PATHS.some((re) => re.test(url.pathname))) {
-      return new Response("Not found", { status: 404 });
+      return errorResponse("Not found", 404);
     }
 
     if (!env.TMDB_API_KEY) {
-      return new Response(
+      return errorResponse(
         "Proxy misconfigured: missing TMDB_API_KEY secret (see README.md)",
-        { status: 500 }
+        500
       );
     }
 
@@ -117,7 +122,7 @@ export default {
     if (page !== null) {
       const pageNum = parseInt(page, 10);
       if (!Number.isFinite(pageNum) || pageNum < 1 || pageNum > MAX_PAGE) {
-        return new Response("Not found", { status: 404 });
+        return errorResponse("Not found", 404);
       }
     }
 
@@ -129,7 +134,7 @@ export default {
         parts.length === 0 ||
         parts.some((p) => !ALLOWED_APPEND_TO_RESPONSE.has(p))
       ) {
-        return new Response("Not found", { status: 404 });
+        return errorResponse("Not found", 404);
       }
     }
 
@@ -161,9 +166,8 @@ export default {
         const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
         const { success } = await env.RATE_LIMITER.limit({ key: clientIp });
         if (!success) {
-          return new Response("Too many requests", {
-            status: 429,
-            headers: { "Retry-After": "60" },
+          return errorResponse("Too many requests", 429, {
+            "Retry-After": "60",
           });
         }
       }
@@ -198,7 +202,7 @@ export default {
     const headers = new Headers({
       "Content-Type":
         upstreamResponse.headers.get("Content-Type") ?? "application/json",
-      "Cache-Control": cacheControlHeader,
+      "Cache-Control": upstreamResponse.ok ? cacheControlHeader : "no-store",
     });
 
     return new Response(upstreamResponse.body, {

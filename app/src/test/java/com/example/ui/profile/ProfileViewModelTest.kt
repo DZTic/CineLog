@@ -14,7 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -107,9 +106,6 @@ class ProfileViewModelTest {
         )
         // The failing init block already runs here: runTest fails on any uncaught exception.
         val viewModel = createViewModel()
-        backgroundScope.launch { viewModel.allLogs.collect {} }
-        viewModel.allLogs.first { !it.isNullOrEmpty() }
-
         viewModel.refreshProfile()
 
         assertEquals(R.string.error_generic, viewModel.profileError.filterNotNull().first())
